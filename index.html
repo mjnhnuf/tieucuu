@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tieu Cuu – Game nối từ online</title>
+  <meta name="description" content="Chơi nối từ tiếng Việt và tiếng Anh online cùng bạn bè." />
+  <meta name="theme-color" content="#ff5c9a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27%3E%3Crect x=%272%27 y=%272%27 width=%2736%27 height=%2736%27 rx=%2711%27 fill=%27%23ff5c9a%27/%3E%3Cpath d=%27M20 28s-8.5-5-8.5-10.6c0-2.8 2.1-4.9 4.7-4.9 1.6 0 3 .8 3.8 2.1.8-1.3 2.2-2.1 3.8-2.1 2.6 0 4.7 2.1 4.7 4.9 0 5.6-8.5 10.6-8.5 10.6z%27 fill=%27white%27/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-game="vi">
+  <!-- ================= THANH TRÊN ================= -->
+  <header class="topbar">
+    <a class="brand" href="#" id="brandLink">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><rect x="2" y="4" width="36" height="34" rx="11" fill="#c2185b"/><rect x="2" y="2" width="36" height="33" rx="11" fill="#ff5c9a"/><path d="M20 27.5s-8.5-5-8.5-10.6c0-2.8 2.1-4.9 4.7-4.9 1.6 0 3 .8 3.8 2.1.8-1.3 2.2-2.1 3.8-2.1 2.6 0 4.7 2.1 4.7 4.9 0 5.6-8.5 10.6-8.5 10.6z" fill="#fff"/></svg>
+      </span>
+      <span class="brand-name" id="brandName">Tieu Cuu</span>
+    </a>
+    <nav class="top-actions">
+      <span class="pill-offline" id="offlinePill" hidden>Offline</span>
+      <button class="tbtn" id="btnLeaderboard"><svg viewBox="0 0 24 24"><path d="M7 4h10v3a5 5 0 0 1-10 0V4zm-3 1h3v2a3 3 0 0 1-3-2zm13 0h3a3 3 0 0 1-3 2V5zM10 14h4v3h3v3H7v-3h3z" fill="currentColor"/></svg><span>Bảng xếp hạng</span></button>
+      <button class="tbtn tbtn-strong" id="btnChat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5z" fill="currentColor"/></svg><span>Trò chuyện</span><i class="dot" id="chatDot" hidden></i></button>
+      <button class="tbtn icon" id="btnSettings" aria-label="Cài đặt"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.4l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9L4 15.6l2-1.8v-1.4l-2-1.8 1.7-2.9 2.5.9 1.6-.9zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="translate(0 1)"/></svg></button>
+      <button class="avatar-btn" id="btnProfile" aria-label="Hồ sơ"><span class="av" id="myAvatar">🐱</span></button>
+    </nav>
+  </header>
+
+  <main class="stage">
+    <!-- ================= KHUNG GAME CHÍNH ================= -->
+    <section class="panel" id="panel">
+      <div class="panel-head">
+        <button class="game-select" id="btnGamePicker">
+          <span class="gicon" id="curGameIcon"></span>
+          <span class="gs-text"><small>Chọn game</small><b id="curGameName">Nối từ Tiếng Việt</b></span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="round-btn" id="btnHelp" aria-label="Luật chơi">?</button>
+      </div>
+
+      <div class="tabs3" id="modeTabs" role="tablist">
+        <button data-mode="solo" class="active">Chơi đơn</button>
+        <button data-mode="quick">Ghép nhanh</button>
+        <button data-mode="friends">Chơi với bạn bè</button>
+      </div>
+
+      <!-- ===== Màn chơi (dùng chung cho chơi đơn và chơi online) ===== -->
+      <div class="view" id="view-play">
+        <ul class="seats" id="seats" hidden></ul>
+
+        <div class="stats-row">
+          <div class="ring" id="ring">
+            <svg viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="34"/><circle class="ring-fg" id="ringFg" cx="40" cy="40" r="34"/></svg>
+            <b id="ringText">30</b>
+          </div>
+          <div class="stat"><small>Chuỗi</small><b id="statChain">0</b></div>
+          <div class="stat" id="statRecordBox"><small>Kỷ lục</small><b id="statRecord">0</b></div>
+        </div>
+
+        <div class="word-card" id="wordCard">
+          <button class="wc-corner left" id="btnMute" title="Bật/tắt âm thanh"></button>
+          <button class="wc-corner right" id="btnFlag" title="Chịu thua"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-1.5 3.5L16 11H7v10z" fill="currentColor"/></svg></button>
+          <p class="wc-label" id="wcLabel">Nối tiếp từ</p>
+          <div class="wc-word-row">
+            <span class="wc-word" id="wcWord">…</span>
+            <button class="speak" id="btnSpeak" title="Nghe phát âm"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/></svg></button>
+          </div>
+          <p class="wc-meaning" id="wcMeaning"></p>
+        </div>
+
+        <div class="center-row" id="hintRow">
+          <button class="btn btn-yellow" id="btnHint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Gợi ý (còn <span id="hintLeft">3</span>)</span></button>
+          <button class="btn btn-accent btn-lg" id="btnStartSolo">Bắt đầu</button>
+        </div>
+        <p class="play-msg" id="playMsg" role="status" aria-live="polite"></p>
+
+        <form class="answer" id="answerForm" autocomplete="off">
+          <span class="prefix" id="answerPrefix">…</span>
+          <input id="answerInput" placeholder="Gõ tiếp..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" />
+          <button class="btn btn-send" id="answerBtn">Gửi</button>
+        </form>
+
+        <div class="history">
+          <p class="sub-title">Chuỗi vừa nối</p>
+          <ol class="chips" id="historyList"></ol>
+        </div>
+
+        <div class="room-chat" id="matchChat" hidden>
+          <div class="mini-chat-log" id="matchChatLog"></div>
+          <form class="chat-input" data-roomchat><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+        </div>
+        <div class="center-row" id="leaveMatchRow" hidden><button class="btn btn-ghost sm" id="btnLeaveMatch">Rời trận</button></div>
+      </div>
+
+      <!-- ===== Ghép nhanh ===== -->
+      <div class="view" id="view-quick" hidden>
+        <div class="quick-box" id="quickIdle">
+          <div class="quick-art" aria-hidden="true"><span>⚡</span></div>
+          <h3>Ghép trận ngẫu nhiên</h3>
+          <p class="muted">Hệ thống tự tìm 2–4 người đang chờ cùng game với bạn.</p>
+          <button class="btn btn-accent btn-lg wide" id="btnFindMatch">Tìm trận</button>
+        </div>
+        <div class="quick-box" id="quickSearching" hidden>
+          <div class="radar" aria-hidden="true"><i></i><i></i><i></i><span class="av big" id="radarAvatar">🐱</span></div>
+          <h3>Đang tìm đối thủ<span class="dots"></span></h3>
+          <p class="muted"><b id="queueCount">1</b> người đang chờ · <span id="queueTime">0s</span></p>
+          <button class="btn btn-ghost wide" id="btnCancelMatch">Hủy tìm</button>
+        </div>
+        <div class="offline-note" id="quickOffline" hidden></div>
+      </div>
+
+      <!-- ===== Chơi với bạn bè ===== -->
+      <div class="view" id="view-friends" hidden>
+        <div id="friendsOnline">
+          <button class="btn btn-yellow btn-xl wide" id="btnCreateRoom"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Tạo phòng</button>
+          <form class="code-input" id="joinForm">
+            <input id="joinCode" inputmode="numeric" maxlength="5" placeholder="Nhập mã 5 số" autocomplete="off" />
+            <button class="btn btn-green">Vào</button>
+          </form>
+          <div class="list-head"><span>Phòng đang chờ</span><b id="openRoomCount">0</b></div>
+          <ul class="room-list" id="openRooms"></ul>
+        </div>
+        <div class="offline-note" id="friendsOffline" hidden></div>
+      </div>
+
+      <!-- ===== Phòng chờ ===== -->
+      <div class="view" id="view-room" hidden>
+        <div class="room-top">
+          <div>
+            <small class="muted">Mã phòng</small>
+            <button class="room-code" id="roomCode" title="Bấm để sao chép link mời">00000</button>
+          </div>
+          <button class="btn btn-ghost sm" id="btnCopyLink">Sao chép link mời</button>
+        </div>
+        <ul class="slots" id="roomSlots"></ul>
+        <div class="room-settings">
+          <div class="setting-row"><span>Thời gian mỗi lượt</span><div class="seg" id="roomTime"></div></div>
+          <label class="setting-row"><span>Hiện trong danh sách phòng chờ</span><input type="checkbox" class="switch" id="roomPublic" checked /></label>
+        </div>
+        <p class="muted center" id="roomHint"></p>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="btnLeaveRoom">Rời phòng</button>
+          <button class="btn btn-accent btn-lg grow" id="btnStartRoom">Bắt đầu</button>
+        </div>
+        <div class="room-chat">
+          <div class="mini-chat-log" id="roomChatLog"></div>
+          <form class="chat-input" data-roomchat><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CHƠI THÊM ================= -->
+    <section class="more">
+      <h2>Chơi thêm</h2>
+      <div class="game-grid" id="moreGames"></div>
+    </section>
+  </main>
+
+  <!-- ================= HỘP THOẠI ================= -->
+  <dialog class="modal" id="dlgWelcome">
+    <div class="welcome-hero">
+      <div class="welcome-tiles"><span>hồng</span><i></i><span>hào</span><i></i><span>hứng</span></div>
+      <h2>Chào bạn!</h2>
+      <p class="muted">Chọn tên và hình đại diện để bắt đầu chơi.</p>
+    </div>
+    <div class="avatar-pick" id="welcomeAvatars"></div>
+    <label class="field"><span>Tên hiển thị</span><input id="guestName" maxlength="20" placeholder="Ví dụ: Thỏ Hồng" autocomplete="nickname" /></label>
+    <button class="btn btn-accent btn-lg wide" id="btnGuest">Chơi ngay</button>
+    <p class="muted small center">Không cần tài khoản, bạn có thể lưu tiến trình sau.</p>
+    <div id="welcomeAuth">
+      <div class="divider"><span>hoặc</span></div>
+      <button class="btn btn-ghost wide" id="btnShowLogin">Đăng nhập / Đăng ký bằng email</button>
+      <button class="btn btn-ghost wide" id="btnGoogle"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.9-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6C6.6 42.6 14.6 48 24 48z"/></svg>Tiếp tục với Google</button>
+      <form id="authForm" class="stack" hidden>
+        <div class="tabs3 two"><button type="button" data-authtab="login" class="active">Đăng nhập</button><button type="button" data-authtab="signup">Đăng ký</button></div>
+        <label class="field" id="signupNameField" hidden><span>Tên hiển thị</span><input id="authName" maxlength="20" autocomplete="nickname" /></label>
+        <label class="field"><span>Email</span><input id="authEmail" type="email" required autocomplete="email" /></label>
+        <label class="field"><span>Mật khẩu</span><input id="authPass" type="password" minlength="6" required autocomplete="current-password" /></label>
+        <button class="btn btn-dark wide" id="authSubmit">Đăng nhập</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="modal wide-modal" id="dlgGames">
+    <div class="modal-head"><h2>Chọn game</h2><button class="close" data-close>✕</button></div>
+    <div class="game-grid" id="pickerGames"></div>
+  </dialog>
+
+  <dialog class="modal" id="dlgHelp">
+    <div class="modal-head"><h2>Luật chơi</h2><button class="close" data-close>✕</button></div>
+    <div id="helpBody" class="help"></div>
+  </dialog>
+
+  <dialog class="modal" id="dlgLeaderboard">
+    <div class="modal-head"><div><h2>Bảng xếp hạng</h2><small class="muted">Những người chơi giỏi nhất</small></div><button class="close" data-close>✕</button></div>
+    <div class="tabs3" id="lbTabs">
+      <button data-lb="wins" class="active">Trận thắng</button>
+      <button data-lb="vi">Chuỗi Việt</button>
+      <button data-lb="en">Chuỗi Anh</button>
+    </div>
+    <div class="podium" id="podium"></div>
+    <ol class="lb-list" id="lbList"></ol>
+  </dialog>
+
+  <dialog class="modal" id="dlgSettings">
+    <div class="modal-head"><h2>Cài đặt</h2><button class="close" data-close>✕</button></div>
+    <div class="tabs3 two" id="themeTabs"><button data-theme="light" class="active">Sáng</button><button data-theme="dark">Tối</button></div>
+    <label class="setting-box"><span>Hiệu ứng âm thanh</span><input type="checkbox" class="switch" id="setSound" checked /></label>
+    <input type="range" id="setVolume" min="0" max="100" value="70" />
+    <label class="setting-box"><span>Đọc từ<small>Tự đọc to từ tiếng Anh vừa nối</small></span><input type="checkbox" class="switch" id="setSpeak" /></label>
+    <button class="btn btn-ghost wide" id="btnSignOut2">Đăng xuất</button>
+  </dialog>
+
+  <dialog class="modal" id="dlgProfile">
+    <div class="modal-head"><h2>Hồ sơ</h2><button class="close" data-close>✕</button></div>
+    <div class="avatar-pick" id="profileAvatars"></div>
+    <label class="field"><span>Tên hiển thị</span>
+      <div class="inline"><input id="profileName" maxlength="20" /><button class="btn btn-dark sm" id="btnSaveName">Lưu</button></div></label>
+    <div class="stat-grid" id="profileStats"></div>
+    <div class="upgrade" id="upgradeBox" hidden>
+      <b>Lưu tiến trình</b>
+      <p class="muted small">Bạn đang chơi bằng tài khoản khách. Gắn email hoặc Google để giữ điểm khi đổi máy.</p>
+      <form class="inline" id="linkEmailForm"><input id="linkEmail" type="email" placeholder="email@cua-ban.com" required /><button class="btn btn-dark sm">Gắn email</button></form>
+      <button class="btn btn-ghost wide" id="btnLinkGoogle">Gắn tài khoản Google</button>
+    </div>
+    <div id="passwordBox" hidden>
+      <b>Đặt / đổi mật khẩu</b>
+      <form class="inline" id="passwordForm"><input id="newPassword" type="password" minlength="6" placeholder="Mật khẩu mới" autocomplete="new-password" required /><button class="btn btn-dark sm">Lưu</button></form>
+    </div>
+    <p class="muted small" id="offlineNote" hidden>Chế độ offline: dữ liệu chỉ lưu trên trình duyệt này.</p>
+    <button class="btn btn-ghost wide danger" id="btnSignOut">Đăng xuất</button>
+  </dialog>
+
+  <dialog class="modal" id="dlgResult">
+    <div class="result-art" id="resultArt">🏆</div>
+    <h2 id="resultTitle">Bạn thắng!</h2>
+    <p class="muted" id="resultText"></p>
+    <div class="btn-row"><button class="btn btn-ghost" id="btnResultClose">Đóng</button><button class="btn btn-accent grow" id="btnResultAgain">Chơi lại</button></div>
+  </dialog>
+
+  <!-- ================= TRÒ CHUYỆN CHUNG ================= -->
+  <aside class="chat-panel" id="chatPanel" aria-hidden="true">
+    <div class="modal-head"><h2>Kênh chat</h2><span class="online-pill"><i></i><b id="onlineCount">0</b> online</span><button class="close" id="btnCloseChat">✕</button></div>
+    <div class="tabs3 two" id="chatTabs"><button data-ct="msgs" class="active">Trò chuyện</button><button data-ct="online">Đang online <b class="count" id="onlineCount2">0</b></button></div>
+    <div class="chat-log" id="globalChatLog"></div>
+    <ul class="online-list" id="onlineList" hidden></ul>
+    <form class="chat-input" id="globalChatForm"><input maxlength="200" placeholder="Tin nhắn..." /><button class="btn btn-send">Gửi</button></form>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="engine.js"></script>
+  <script src="games.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
