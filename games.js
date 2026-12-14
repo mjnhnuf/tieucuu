@@ -25,6 +25,11 @@
       icon: tile('#ff7a59', '#d9502f', txt('?', 27, 33) + '<circle cx="37" cy="13" r="3" fill="#fff" opacity=".7"/><circle cx="11" cy="35" r="2.4" fill="#fff" opacity=".6"/>'),
     },
     {
+      id: 'co-tuong', kind: 'xq', theme: 'xq', ready: true,
+      name: 'Cờ tướng · Cờ úp', short: 'Cờ tướng', tag: '1–2 người',
+      icon: `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="41" rx="12" fill="#b42328"/><rect x="2" y="2" width="44" height="40" rx="12" fill="#e5484d"/><rect x="8" y="5" width="32" height="7" rx="3.5" fill="#fff" opacity=".22"/><circle cx="24" cy="23" r="13" fill="#fbe7c3" stroke="#c9a46a" stroke-width="2"/><circle cx="24" cy="23" r="10" fill="none" stroke="#c62828" stroke-width="1.5"/><text x="24" y="29" text-anchor="middle" font-family="KaiTi,STKaiti,serif" font-weight="900" font-size="16" fill="#c62828">帥</text></svg>`,
+    },
+    {
       id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',
       icon: tile('#ff8a65', '#d84315', '<path d="M18 12v26M30 12v26M10 20h28M10 31h28" stroke="#fff" stroke-width="2.5" opacity=".75"/><circle cx="24" cy="25.5" r="3.6" stroke="#fff" stroke-width="2.4" fill="none"/>'),
     },

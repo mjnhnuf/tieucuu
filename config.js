@@ -13,5 +13,7 @@ window.APP_CONFIG = {
   quickMatchWaitSeconds: 8,      // ghép nhanh: chờ tối đa bao lâu để gom đủ 4 người
   hintsPerGame: 3,
   quizQuestions: 10,             // số câu mỗi ván đố vui
-  quizSeconds: 15,               // thời gian mỗi câu đố vui (chơi đơn; phòng online do chủ phòng chọn)
+  quizSeconds: 15,
+  xqMoveSeconds: 60,             // cờ tướng online: thời gian mặc định mỗi nước
+  xqMoveOptions: [30, 60, 120],  // các lựa chọn thời gian mỗi nước               // thời gian mỗi câu đố vui (chơi đơn; phòng online do chủ phòng chọn)
 };

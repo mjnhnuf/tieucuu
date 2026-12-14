@@ -1,8 +1,9 @@
 # Tieu Cuu – Web nhiều game, bắt đầu với Nối từ
 
-Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 3 game:
+Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 4 game:
 
 - **Nối từ Tiếng Việt**: dùng từ ghép 2 tiếng. Ví dụ học sinh → sinh viên.
+- **Cờ tướng · Cờ úp**: chơi với máy ở 3 mức Bình thường, Khó, Cao thủ, hoặc 2 người một phòng online.
 - **Đố vui**: trắc nghiệm 4 đáp án, 10 câu mỗi ván. Trả lời đúng và nhanh thì được nhiều điểm. Có 10 chủ đề (xem mục Đố vui bên dưới).
 - **Nối từ Tiếng Anh**: dùng từ có nghĩa, kèm **phiên âm và nghĩa tiếng Việt**, có loa để nghe đọc. Các từ vô nghĩa (ya, po, pu…) không được chấp nhận.
 
@@ -116,7 +117,27 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 - **Chơi online**: cả phòng cùng trả lời một câu. Trả lời đúng được 100 điểm, cộng thêm tối đa 100 điểm tùy tốc độ. Sau 10 câu, ai nhiều điểm nhất thì thắng. Chủ phòng chọn chủ đề và thời gian cho mỗi câu.
 - **Cập nhật cơ sở dữ liệu**: nếu đã chạy `schema.sql` trước đây, bạn cần chạy lại để có cột điểm đố vui và tab bảng xếp hạng Đố vui.
 
-## 7. Cài như app trên điện thoại (PWA)
+## 7. Cờ tướng & Cờ úp
+
+- **Luật:** đầy đủ luật cờ tướng: chiếu, cản chân Mã, cản mắt Tượng, Pháo ăn qua ngòi, hai Tướng không được nhìn mặt nhau, hết nước đi là thua.
+  - Lặp thế cờ 3 lần thì hòa, riêng bên chiếu dai liên tục bị xử thua.
+  - 60 nước không ăn quân thì hòa. Hai bên hết quân tấn công cũng hòa.
+- **Cờ úp:**
+  - Mọi quân trừ Tướng được úp và xếp ngẫu nhiên.
+  - Quân úp đi nước đầu theo quân vốn đứng ở ô đó, đi xong thì lật lên.
+  - Sĩ và Tượng sau khi lật được đi khắp bàn.
+  - Quân úp bị ăn sẽ lộ ra cho cả hai bên.
+- **Máy chơi** (`xiangqi.js`, tính toán chạy nền trong `xq-ai.js` nên giao diện không bị đứng):
+  - *Bình thường*: nhìn trước 2 nước, có cố ý đi nước "chưa tối ưu".
+  - *Khó*: nhìn trước 4 nước.
+  - *Cao thủ*: tính tới khoảng 3 giây mỗi nước, sâu nhất có thể.
+  - Ở cờ úp, máy **không nhìn trộm** quân úp. Nó đoán nhiều khả năng rồi chọn nước tốt nhất chung.
+- **Online:** mỗi phòng 2 người, có giới hạn thời gian mỗi nước (đổi trong `config.js` → `xqMoveSeconds`, `xqMoveOptions`), xin hòa và đầu hàng.
+  - Chủ phòng giữ bí mật quân úp, người chơi kia không xem được.
+  - Nếu chủ phòng thoát giữa ván, người còn lại thắng.
+- **Biên bản nước đi** dùng ký hiệu Việt Nam: P2-5, M8.7, X1/2. Quân úp có dấu "?".
+
+## 8. Cài như app trên điện thoại (PWA)
 
 Web đã có sẵn mọi thứ để cài như một app:
 - **Android (Chrome):** mở web, bấm nút vàng **Cài app** ở góc trên (hoặc ⋮ → *Cài đặt ứng dụng*).
@@ -129,7 +150,7 @@ Các file liên quan:
 - `sw.js`: phần chạy offline. Nếu đổi tên file, nhớ sửa danh sách `CORE` trong file này cho khớp.
 - `icon-*.png`, `apple-touch-icon.png`: biểu tượng app. Muốn đổi biểu tượng thì thay các file này, giữ nguyên tên và kích thước.
 
-## 8. Lưu ý
+## 9. Lưu ý
 
 - **Gói miễn phí Supabase**: cho tối đa 200 người online cùng lúc. Project để không khoảng 1 tuần sẽ tạm dừng, khi đó bấm *Restore* để chạy lại.
 - **Kiểm tra từ khi chơi online**: máy của chủ phòng là máy kiểm tra từ. Chơi với bạn bè thì không sao. Nếu làm game công khai có thưởng, nên chuyển phần kiểm tra lên server (Supabase Edge Functions).
