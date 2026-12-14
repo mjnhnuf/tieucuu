@@ -123,3 +123,18 @@ end $$;
 drop trigger if exists chat_trim on public.chat_messages;
 create trigger chat_trim after insert on public.chat_messages
   for each statement execute function public.trim_chat();
+
+-- ---------- Báo từ thiếu (người chơi gửi từ bị báo sai để chủ web xem xét) ----------
+-- Xem trong Supabase: Table Editor > word_reports. Từ đúng thì thêm vào vi.txt hoặc en-extra.txt.
+create table if not exists public.word_reports (
+  id         bigint generated always as identity primary key,
+  word       text not null check (char_length(word) between 1 and 40),
+  lang       text not null check (lang in ('vi', 'en')),
+  name       text,
+  user_id    uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+alter table public.word_reports enable row level security;
+drop policy if exists "Người chơi gửi báo cáo từ" on public.word_reports;
+create policy "Người chơi gửi báo cáo từ" on public.word_reports
+  for insert to authenticated with check ((select auth.uid()) = user_id);

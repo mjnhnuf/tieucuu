@@ -75,6 +75,9 @@ svg { display: block; }
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 12px clamp(12px, 3vw, 32px);
+  padding-top: calc(12px + env(safe-area-inset-top));
+  padding-left: calc(clamp(12px, 3vw, 32px) + env(safe-area-inset-left));
+  padding-right: calc(clamp(12px, 3vw, 32px) + env(safe-area-inset-right));
   background: color-mix(in srgb, var(--card) 88%, transparent);
   backdrop-filter: blur(10px); border-bottom: 2px solid var(--line);
 }
@@ -104,7 +107,16 @@ body.dark .brand-name { color: var(--accent); }
 .av.big { width: 72px; height: 72px; font-size: 38px; }
 
 /* ================= Khung chính ================= */
-.stage { max-width: 940px; margin: 0 auto; padding: 26px clamp(12px, 3vw, 24px) 60px; }
+.stage { max-width: 940px; margin: 0 auto; padding: 26px clamp(12px, 3vw, 24px) calc(60px + env(safe-area-inset-bottom)); }
+.tbtn-install { background: var(--yellow); color: #4a2a00; box-shadow: 0 4px 0 var(--yellow-d); }
+.tbtn-install:active { box-shadow: 0 1px 0 var(--yellow-d); }
+.install-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.install-hero img { border-radius: 18px; box-shadow: 0 4px 0 var(--accent-line); flex: none; }
+.install-hero p { margin: 0; }
+.install-steps { margin: 6px 0 4px; padding-left: 22px; display: grid; gap: 10px; font-weight: 700; line-height: 1.4; }
+.ios-share { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--soft); border: 1.5px solid var(--line-strong); font-size: 14px; }
+/* chạy như app: bỏ hiệu ứng chọn chữ/nhấn giữ thừa */
+@media (display-mode: standalone) { body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; } input, .chat-log, .bubble { -webkit-user-select: text; user-select: text; } }
 .panel {
   background: var(--card); border: 3px solid var(--accent-line); border-radius: 32px;
   box-shadow: 0 8px 0 var(--accent-line); padding: clamp(14px, 3vw, 26px);
@@ -446,7 +458,7 @@ body.dark .cmsg .who { color: var(--accent); }
   .answer .prefix { font-size: 17px; padding: 6px 9px; }
   .answer input { font-size: 18px; }
   .btn-send { padding: 10px 16px; }
-  .chat-panel { top: auto; height: 78vh; left: 8px; right: 8px; bottom: 8px; width: auto; transform: translateY(calc(100% + 30px)); }
+  .chat-panel { top: auto; height: 78vh; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; transform: translateY(calc(100% + 30px)); }
   .avatar-pick { grid-template-columns: repeat(6, 1fr); gap: 5px; }
   .avatar-pick button { font-size: 22px; }
 }

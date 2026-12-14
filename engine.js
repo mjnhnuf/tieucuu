@@ -6,7 +6,11 @@
   'use strict';
 
   const VI_LETTERS = 'a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ';
-  const VI_SYL = new RegExp('^[' + VI_LETTERS + ']+$');
+  const VI_SYL_LETTERS = new RegExp('^[' + VI_LETTERS + ']+$');
+  // Âm tiết tiếng Việt hợp lệ: (phụ âm đầu) + nguyên âm + (phụ âm cuối). Chặn kiểu nửa Việt nửa Anh như "tụt mood".
+  const VI_SYL_SHAPE = /^(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|b|c|d|đ|g|h|k|l|m|n|p|r|s|t|v|x)?[aăâeêioôơuưy]{1,3}(?:ch|ng|nh|c|m|n|p|t)?$/;
+  const detone = s => s.normalize('NFD').replace(/[\u0300\u0301\u0303\u0309\u0323]/g, '').normalize('NFC');
+  const VI_SYL = { test: s => VI_SYL_LETTERS.test(s) && VI_SYL_SHAPE.test(detone(s)) };
   const EN_WORD = /^[a-z]+$/;
   const EN_MIN = 2;
 
@@ -34,13 +38,15 @@
    * vi: allWords = mảng từ;  en: allWords = { word: [ipa, nghĩa, loại từ n/v/a] }
    */
   class Dictionary {
-    constructor(lang, allWords, botWords) {
+    // extraWords: từ có thật nhưng chưa có nghĩa tiếng Việt (vẫn được chấp nhận)
+    constructor(lang, allWords, botWords, extraWords) {
       this.lang = lang;
       this.info = new Map();
       if (Array.isArray(allWords)) for (const w of allWords) { const n = normalize(lang, w); if (n) this.info.set(n, null); }
       else for (const k in allWords) if (k !== '__forms') this.info.set(normalize(lang, k), allWords[k]);
       // dạng bất quy tắc: went -> go, children -> child
       this.forms = (!Array.isArray(allWords) && allWords.__forms) || {};
+      if (extraWords) for (const w of extraWords) { const n = normalize(lang, w); if (n && !this.info.has(n)) this.info.set(n, null); }
       this.byHead = new Map();
       for (const w of this.info.keys()) {
         const h = headOf(lang, w);
@@ -60,8 +66,15 @@
 
     // Tìm từ gốc: tiếng Anh chấp nhận số nhiều (cats, boxes, cities) và động từ chia (played, running)
     resolve(w) {
-      if (this.info.has(w)) return { word: w, base: w };
+      const direct = this.info.has(w);
+      if (direct && (this.lang !== 'en' || this.info.get(w))) return { word: w, base: w };
       if (this.lang !== 'en') return null;
+      const r = this._inflect(w);
+      // ưu tiên từ gốc có nghĩa (games -> game); không có thì vẫn nhận từ như đã viết
+      if (r && this.info.get(r.base)) return r;
+      return direct ? { word: w, base: w } : r;
+    }
+    _inflect(w) {
       const irr = this.forms[w];
       if (irr && this.info.has(irr)) return { word: w, base: irr, form: 'dạng khác' };
       const tries = [];
@@ -78,22 +91,25 @@
         add(w.slice(0, -3), 'v', 'đang'); add(w.slice(0, -3) + 'e', 'v', 'đang');
         if (w.length > 6 && w[w.length - 4] === w[w.length - 5]) add(w.slice(0, -4), 'v', 'đang');
       }
+      const found = [];
       for (const [b, need, label] of tries) {
         const inf = this.info.get(b);
-        if (b.length >= EN_MIN && inf && [...need].some(c => inf[2].includes(c))) {
+        if (b.length >= EN_MIN && this.info.has(b) && (!inf || !inf[2] || [...need].some(c => inf[2].includes(c)))) {
           // số nhiều chỉ áp dụng cho danh từ; động từ ngôi 3 thì dùng nhãn khác
-          const lab = label === 'số nhiều' && !inf[2].includes('n') ? 'ngôi 3' : label;
-          return { word: w, base: b, form: lab };
+          const lab = label === 'số nhiều' && inf && inf[2] && !inf[2].includes('n') ? 'ngôi 3' : label;
+          found.push({ word: w, base: b, form: lab, rank: (inf && inf[1] ? 100 : 0) + b.length });
         }
       }
-      return null;
+      if (!found.length) return null;
+      found.sort((a, b) => b.rank - a.rank);   // ưu tiên từ gốc có nghĩa và dài nhất (games -> game, không phải gam)
+      const { rank, ...best } = found[0];
+      return best;
     }
     has(w) { return !!this.resolve(w); }
     // Thông tin hiển thị: { ipa, mean, base, form }
     meaning(w) {
       const r = this.resolve(w); if (!r) return null;
-      const inf = this.info.get(r.base);
-      if (!inf) return null;
+      const inf = this.info.get(r.base) || ['', '', ''];
       return { ipa: inf[0], mean: inf[1], base: r.base, form: r.form || null };
     }
     continuations(head) { return this.byHead.get(head) || []; }
@@ -154,8 +170,8 @@
     if (!word) return { ok: false, reason: vi ? 'Bạn chưa nhập từ' : 'Bạn chưa nhập từ' };
     if (vi) {
       const parts = word.split(' ');
-      if (parts.length !== 2 || !parts.every(p => VI_SYL.test(p)))
-        return { ok: false, word, reason: 'Phải là từ ghép gồm đúng 2 tiếng' };
+      if (parts.length !== 2) return { ok: false, word, reason: 'Phải là từ ghép gồm đúng 2 tiếng' };
+      if (!parts.every(p => VI_SYL.test(p))) return { ok: false, word, reason: 'Chỉ nhận tiếng Việt, không nhận kiểu nửa Việt nửa Anh' };
     } else {
       if (!EN_WORD.test(word)) return { ok: false, word, reason: 'Chỉ gồm chữ a–z, một từ' };
       if (word.length < EN_MIN) return { ok: false, word, reason: 'Từ phải có ít nhất 2 chữ cái' };

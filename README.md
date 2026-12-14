@@ -80,16 +80,29 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 
 ## 5. Từ điển & cách lọc "từ có nghĩa"
 
-- **Tiếng Anh**: khoảng 20.600 từ, mỗi từ có phiên âm và nghĩa tiếng Việt.
-  - Đã loại từ viết tắt, tiền tố, hậu tố và từ dưới 3 chữ cái.
-  - Chấp nhận dạng số nhiều và dạng chia của động từ (cats, cities, played, running), nhưng chỉ khi từ gốc có trong từ điển. Nghĩa hiển thị khi đó là nghĩa của từ gốc.
-  - Khi chơi đơn, máy chỉ dùng khoảng 8.500 từ thông dụng.
-- **Tiếng Việt**: khoảng 31.800 từ ghép 2 tiếng. Một từ chỉ được giữ lại khi có trong ít nhất 2 bộ từ điển, hoặc nằm trong danh sách từ thông dụng. Hai cách viết "hòa/hoà", "thủy/thuỷ" được coi là một.
+- **Tiếng Việt** (`vi.txt`): khoảng 50.000 từ ghép 2 tiếng, gộp từ nhiều bộ từ điển, kể cả từ mới như *cổ trang, trà sữa, từ khóa*. Mỗi tiếng phải là âm tiết tiếng Việt hợp lệ, nên các từ nửa Việt nửa Anh (tụt mood, game thủ, chill phết) đều bị chặn. Hai cách viết "hòa/hoà", "thủy/thuỷ" được coi là một.
+- **Tiếng Anh**: khoảng 78.000 từ có thật.
+  - `en.json`: khoảng 28.000 từ có phiên âm hoặc nghĩa tiếng Việt.
+  - `en-extra.txt`: khoảng 50.000 từ có thật nhưng chưa có nghĩa tiếng Việt. Những từ này vẫn được nhận, và game ghi "chưa có nghĩa tiếng Việt".
+  - Chấp nhận từ lóng và từ tục có thật: fuck, pussy, gonna, okay, wifi…
+  - Chặn từ vô nghĩa, từ viết tắt và từ 2 chữ cái không có nghĩa (ya, po, pu, lol, tv…). Từ 2 chữ cái có nghĩa như go, do, up vẫn được nhận.
+  - Chấp nhận dạng số nhiều và dạng chia của động từ (games, played, went, children). Nghĩa hiển thị khi đó là nghĩa của từ gốc.
+- **Báo từ thiếu**: khi một từ bị báo "không có trong từ điển", dưới thông báo sẽ có nút *"Từ này có thật? Báo để thêm vào từ điển"*.
+  - Các từ được báo nằm trong Supabase, mục **Table Editor → word_reports**.
+  - Từ nào đúng thì bạn thêm vào `vi.txt` (tiếng Việt) hoặc `en-extra.txt` (tiếng Anh), mỗi dòng một từ.
+- Máy chỉ dùng các từ thông dụng (`vi-bot.txt`, `en-bot.txt`), không dùng từ tục.
 
 **Nguồn dữ liệu & giấy phép:**
-- Anh–Việt: gói [`en_vi_dic`](https://github.com/mduccc/en_vn_dic), giấy phép MIT. Gói này không nói rõ nguồn gốc dữ liệu, nên nếu định kinh doanh, bạn nên tự kiểm tra lại.
-- Tiếng Việt: [Hồ Ngọc Đức](https://github.com/duyet/vietnamese-wordlist) (GPL) và [undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary) (GPL-3.0).
-- Danh sách từ thông dụng cho máy được lọc bằng thư viện [wordfreq](https://github.com/rspeer/wordfreq).
+- Từ tiếng Việt:
+  - Hồ Ngọc Đức (GPL)
+  - undertheseanlp/dictionary (GPL-3.0)
+  - Wiktionary qua gói which-dialect-vi (CC BY-SA 4.0)
+- Từ tiếng Anh:
+  - Gói en_vi_dic (MIT)
+  - Từ điển Anh–Việt Hồ Ngọc Đức qua gói tratu
+  - Danh sách từ an-array-of-english-words (MIT)
+- Độ phổ biến của từ: wordfreq (CC BY-SA 4.0).
+- Nếu định kinh doanh, bạn nên kiểm tra lại giấy phép của từng nguồn.
 
 ## 6. Đố vui
 
@@ -103,7 +116,20 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 - **Chơi online**: cả phòng cùng trả lời một câu. Trả lời đúng được 100 điểm, cộng thêm tối đa 100 điểm tùy tốc độ. Sau 10 câu, ai nhiều điểm nhất thì thắng. Chủ phòng chọn chủ đề và thời gian cho mỗi câu.
 - **Cập nhật cơ sở dữ liệu**: nếu đã chạy `schema.sql` trước đây, bạn cần chạy lại để có cột điểm đố vui và tab bảng xếp hạng Đố vui.
 
-## 7. Lưu ý
+## 7. Cài như app trên điện thoại (PWA)
+
+Web đã có sẵn mọi thứ để cài như một app:
+- **Android (Chrome):** mở web, bấm nút vàng **Cài app** ở góc trên (hoặc ⋮ → *Cài đặt ứng dụng*).
+- **iPhone (Safari):** bấm **Chia sẻ** ⬆︎ → **Thêm vào MH chính**. Bấm nút **Cài app** trong game cũng hiện hướng dẫn này.
+
+Sau khi cài, app có biểu tượng trái tim hồng ngoài màn hình chính và mở lên chạy toàn màn hình. Chế độ **chơi đơn vẫn chơi được khi mất mạng**. Mỗi lần bạn cập nhật file trên GitHub, app tự lấy bản mới vào lần mở kế tiếp khi có mạng.
+
+Các file liên quan:
+- `manifest.webmanifest`: tên app và màu sắc.
+- `sw.js`: phần chạy offline. Nếu đổi tên file, nhớ sửa danh sách `CORE` trong file này cho khớp.
+- `icon-*.png`, `apple-touch-icon.png`: biểu tượng app. Muốn đổi biểu tượng thì thay các file này, giữ nguyên tên và kích thước.
+
+## 8. Lưu ý
 
 - **Gói miễn phí Supabase**: cho tối đa 200 người online cùng lúc. Project để không khoảng 1 tuần sẽ tạm dừng, khi đó bấm *Restore* để chạy lại.
 - **Kiểm tra từ khi chơi online**: máy của chủ phòng là máy kiểm tra từ. Chơi với bạn bè thì không sao. Nếu làm game công khai có thưởng, nên chuyển phần kiểm tra lên server (Supabase Edge Functions).

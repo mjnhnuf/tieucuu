@@ -161,8 +161,8 @@
         const text = f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.text(); });
         const lines = t => t.split('\n').filter(Boolean);
         if (lang === 'en') {
-          const [all, bot] = await Promise.all([fetch('en.json').then(r => r.json()), text('en-bot.txt')]);
-          return new E.Dictionary('en', all, lines(bot));
+          const [all, bot, extra] = await Promise.all([fetch('en.json').then(r => r.json()), text('en-bot.txt'), text('en-extra.txt').catch(() => '')]);
+          return new E.Dictionary('en', all, lines(bot), lines(extra));
         }
         const [all, bot] = await Promise.all([text('vi.txt'), text('vi-bot.txt')]);
         return new E.Dictionary('vi', lines(all), lines(bot));
@@ -406,8 +406,9 @@
         try {
           const d = await loadDict('en'); const m = d.meaning(word);
           if (m && this.lastWord === word) {
-            const ipa = m.ipa ? (m.ipa.startsWith('/') ? m.ipa : '/' + m.ipa + '/') : '';
-            html = `<span class="ipa">${esc(ipa)}</span>${esc(m.mean)}` + (m.form ? `<span class="form">${esc(m.form)} của "${esc(m.base)}"</span>` : '');
+            const ipa = m.ipa ? (m.ipa.startsWith('/') ? m.ipa : '/' + m.ipa.replace(/^\/+|\/+$/g, '') + '/') : '';
+            html = `<span class="ipa">${esc(ipa)}</span>` + (m.mean ? esc(m.mean) : '<span class="muted">(chưa có nghĩa tiếng Việt)</span>')
+              + (m.form ? `<span class="form">${esc(m.form)} của "${esc(m.base)}"</span>` : '');
           }
         } catch { /* bỏ qua */ }
         if (changed && Settings.v.speak && !opts.silent) speak(word, 'en');
@@ -423,8 +424,9 @@
       if (enabled && focus) setTimeout(() => $('#answerInput').focus(), 40);
     },
     clearInput() { $('#answerInput').value = ''; },
-    msg(text, kind = 'info') {
+    msg(text, kind = 'info', reportWord = null) {
       const m = $('#playMsg'); m.textContent = text || ''; m.className = 'play-msg ' + kind;
+      this.reportWord = reportWord; $('#reportRow').hidden = !reportWord;
       if (kind === 'err') { const f = $('#answerForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
     },
     history(items) {
@@ -506,7 +508,7 @@
       const s = this.s; if (!s || s.status !== 'playing') return;
       const word = Play.compose(s.lang, s.current, raw);
       const r = E.checkWord(s.lang, this.dict, s.current, s.used, word);
-      if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err'); }
+      if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err', /từ điển/.test(r.reason) ? { word: r.word, lang: s.lang } : null); }
       Sfx.ok(); Play.msg(Fun.ok(r.word), 'ok'); Play.clearInput();
       s.count++; s.current = r.word; s.used.push(r.word); s.hist.push({ word: r.word, mine: true, by: 'bạn' });
       s.status = 'thinking'; Play.stopTimer(); Play.onTimeout = null;
@@ -1235,7 +1237,7 @@
       let word = Play.compose(s.lang, s.currentWord, raw);
       if (this.dict && this.dict.lang === s.lang) {
         const r = E.validateMove(s, this.dict, this.me.id, word);
-        if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err'); }
+        if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err', /từ điển/.test(r.reason) ? { word: r.word, lang: s.lang } : null); }
         word = r.word;
       }
       Play.msg('Đang gửi...', 'info');
@@ -1463,6 +1465,17 @@
       r.leave();
     };
 
+    // Báo từ thiếu: lưu lên Supabase (bảng word_reports) để chủ web xem và bổ sung
+    $('#btnReportWord').onclick = async () => {
+      const r = Play.reportWord; if (!r) return;
+      $('#reportRow').hidden = true;
+      try {
+        if (ONLINE) { const { error } = await Auth.sb.from('word_reports').insert({ word: r.word, lang: r.lang, name: Auth.user.name }); if (error) throw error; }
+        else store.set('hp_reports', store.get('hp_reports', []).concat([{ ...r, at: Date.now() }]).slice(-200));
+        toast(Fun.on() ? `Đã ghi nhận "${r.word}" rồi nha ${Math.random() < .5 ? 'ní' : 'fen'} 📝 Cảm ơn nhiều!` : `Đã ghi nhận "${r.word}". Cảm ơn bạn!`, 3500);
+      } catch (e) { toast('Chưa gửi được, thử lại sau nhé (đã chạy schema.sql mới chưa?)', 4000); }
+    };
+
     // Đố vui
     $('#btnQuizStart').onclick = () => QuizSolo.start();
     $('#btnQuizNext').onclick = () => QuizSolo.next();
@@ -1534,9 +1547,41 @@
     if (m) Room.join(m[1]);
   }
 
+  /* ================= Cài app (PWA) ================= */
+  const Install = {
+    prompt: null,
+    standalone: () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    isIos: () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    isMobile: () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1,
+    init() {
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
+      }
+      window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.prompt = e; this.refresh(); });
+      window.addEventListener('appinstalled', () => { this.prompt = null; this.refresh(); toast(Fun.on() ? 'Cài xong rồi ní ơi 🎉 Ra màn hình chính mở app nha!' : 'Đã cài app! 🎉', 4000); });
+      $('#btnInstall').onclick = () => this.open();
+      this.refresh();
+    },
+    refresh() {
+      // hiện nút khi chưa cài và (có lời mời cài của Chrome, hoặc đang dùng điện thoại)
+      $('#btnInstall').hidden = this.standalone() || !(this.prompt || this.isMobile());
+    },
+    async open() {
+      if (this.prompt) {
+        this.prompt.prompt();
+        const r = await this.prompt.userChoice.catch(() => null);
+        this.prompt = null; this.refresh();
+        if (r && r.outcome === 'accepted') return;
+      }
+      $('#installIos').hidden = !this.isIos(); $('#installAndroid').hidden = this.isIos();
+      openModal('#dlgInstall');
+    },
+  };
+
   async function main() {
     Settings.apply();
     bind();
+    Install.init();
     setGame(App.game.id);
     setMode('solo');
     refreshUserUI();
