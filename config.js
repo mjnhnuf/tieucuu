@@ -6,14 +6,15 @@ window.APP_CONFIG = {
   appName: 'Tieu Cuu',           // tên web
   supabaseUrl: 'https://mquuvadbkxdnkkuiapvf.supabase.co',
   supabaseAnonKey: 'sb_publishable_xhpygK32Hiz4coSr7mAssQ_G08xOpBp',
-  maxPlayersPerRoom: 4,          // số người tối đa mỗi phòng
+  maxPlayersPerRoom: 7,          // số người tối đa mỗi phòng
   soloSeconds: 30,               // thời gian mỗi lượt khi chơi đơn
   turnSecondsOptions: [10, 15, 20, 30],
   defaultTurnSeconds: 20,        // thời gian mỗi lượt khi chơi online
   quickMatchWaitSeconds: 8,      // ghép nhanh: chờ tối đa bao lâu để gom đủ 4 người
   hintsPerGame: 3,
-  quizQuestions: 10,             // số câu mỗi ván đố vui
-  quizSeconds: 15,
+  quizQuestions: 25,             // số câu mỗi ván đố vui
+  quizSeconds: 10,
+  backToRoomSeconds: 8,          // hết ván trong phòng bạn bè, sau bấy nhiêu giây cả phòng tự về phòng chờ
   xqMoveSeconds: 60,             // cờ tướng online: thời gian mặc định mỗi nước
   xqMoveOptions: [30, 60, 120],  // các lựa chọn thời gian mỗi nước               // thời gian mỗi câu đố vui (chơi đơn; phòng online do chủ phòng chọn)
 };

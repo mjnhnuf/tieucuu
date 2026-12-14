@@ -102,6 +102,12 @@
       'Óc ách gì đâu, thông minh dữ {n} 🧠', 'Ngầu quá {n} 😎', 'Vậy mới là {n} chứ 👍', 'Tuyệt cú mèo {n} 🐱',
       'Không thể cản nổi {n} 🚄', 'Nhanh như chớp {n} ⚡', 'Gáy được rồi đó {n} 🐓', 'Ét o ét, {n} giỏi quá 🆘😂'],
     // đố vui: chọn sai
+    goal: ['Vào! Sút như Messi luôn {n} ơi ⚽', 'Lưới rung rồi {n} 🔥', 'Thủ môn bay nhầm hướng, ngon {n} 😎', 'Siêu phẩm góc chết {n} ơi 🚀',
+      'Bàn thắng đẹp nhất mùa nha {n} 🏆', 'Sút căng quá {n} 💥', 'Đúng là chân sút số 1 {n} ơi 🥇', 'Thủ môn đứng hình luôn {n} 🧊',
+      'Ăn mừng đi {n} 🕺', 'Cú sút xé lưới {n} ơi ⚽🔥', 'Bóng vào chậm mà chắc {n} 😏', 'Gọi {n} là vua phá lưới 👑'],
+    saved: ['Thủ môn bắt gọn, {n} gà quá 🐔🧤', 'Sút vô tay thủ môn luôn {n} ơi 🧤', 'Đừng lụi nữa {n}, thủ môn đọc vị rồi 🙈',
+      'Sai rồi {n} ơi, bóng nằm gọn trong găng 🧤', 'Sút như chuyền về cho thủ môn vậy {n} 😭', 'Thủ môn cười vào mặt {n} kìa 😂',
+      'Hong phải {n} ơi, cản phá dễ dàng 🧤', 'Thôi xong {n}, thủ môn lên đồ rồi 🛡️', '{N} ơi là {n}, sút gì kỳ vậy 🫠'],
     quizWrong: ['Sai rồi {n} ơi 😭', '{N} gà quá 🐔', 'Trật lất rồi {n} 🙈', 'Hụt rồi {n} ơi 😅', 'Thôi xong {n} ơi 🫠',
       '{N} ơi là {n} 🤦', 'Đừng lụi nữa {n} 🙈', 'Tạch rồi {n} ơi 💀', 'Toang rồi {n} ơi 💥', 'Hết cứu {n} ơi 🚑',
       'Lụi trật rồi {n} 🎯', 'Non và xanh lắm {n} ơi 🌱', 'Học lại bài nha {n} 📚', 'Sai nhẹ thôi mà {n} 😅',
@@ -265,7 +271,11 @@
       const { data } = await Auth.sb.from('profiles').select('games,wins,words,best_chain_vi,best_chain_en,best_quiz').eq('id', Auth.user.id).maybeSingle();
       return { ...EMPTY_STATS, ...(data || {}) };
     },
-    best(lang) { return store.get('hp_best_' + lang, 0); },
+    best(lang) {
+      // Đố vui đổi từ "điểm" sang "bàn thắng" (tối đa 25): xoá kỷ lục kiểu cũ
+      if (lang === 'quiz' && store.get('hp_best_quiz', 0) > 100) store.set('hp_best_quiz', 0);
+      return store.get('hp_best_' + lang, 0);
+    },
     async record({ won, words, lang, chain, online }) {
       if (!online) store.set('hp_best_' + lang, Math.max(this.best(lang), chain));
       try {
@@ -569,7 +579,7 @@
   /* ================= Đố vui: giao diện dùng chung ================= */
   const QuizUI = {
     raf: 0, deadline: 0, total: 15000, running: false, onTimeout: null, lastSec: -1,
-    show(part) { $('#qReady').hidden = part !== 'ready'; $('#qPlay').hidden = part !== 'play'; },
+    show(part) { $('#qReady').hidden = part !== 'ready'; $('#qPlay').hidden = part !== 'play'; if (part === 'play') this.mountPitch(); },
     timer(remaining, total, running) {
       this.total = total; this.running = running; this.deadline = Date.now() + remaining; this.lastSec = -1;
       if (!this.raf) this.loop();
@@ -613,6 +623,56 @@
     },
     mark(i) { $$('#qAnswers button').forEach((b, j) => { b.disabled = true; b.classList.toggle('picked', j === i); }); },
     msg(text, kind = 'info') { const m = $('#qMsg'); m.textContent = text || ''; m.className = 'play-msg ' + kind; },
+    // Sân bóng: 3D (Three.js) nếu máy hỗ trợ, không thì dùng bản 2D
+    pitch3d: false,
+    mountPitch() {
+      if (this.pitch3d || !window.Pitch3D || this._mounting) return;
+      this._mounting = true;
+      Pitch3D.mount($('#pitch')).then(ok => {
+        this._mounting = false;
+        if (!ok) return;
+        this.pitch3d = true; $('#pitch').classList.add('is3d');
+        if (this._pendingName != null) Pitch3D.reset(this._pendingName);
+      }).catch(() => { this._mounting = false; });
+    },
+    pitchBase() { return 'pitch' + (this.pitch3d ? ' is3d' : ''); },
+    pitchReset(avatar, name) {
+      const p = $('#pitch'); p.className = this.pitchBase();
+      clearTimeout(this._bannerT);
+      $('#strikerHead').textContent = avatar || '⚽';
+      $('#pitchName').textContent = name || '';
+      $('#pitchBanner').textContent = '';
+      this._pendingName = name || '';
+      if (this.pitch3d) Pitch3D.reset(name || '');
+    },
+    banner(result) {
+      const say = { goal: ['VÀOOO! ⚽', 'GOAL! 🔥', 'Lưới rung! ⚽', 'Siêu phẩm! 🚀'], save: ['Thủ môn bắt gọn! 🧤', 'Cản phá! 🧤', 'Bắt dính! 🧤'], miss: ['Bóng bay lên khán đài 😅', 'Sút như đá phạt góc 😅', 'Không ai sút trúng 💤'] }[result];
+      $('#pitchBanner').textContent = say[Math.floor(Math.random() * say.length)];
+      if (result === 'goal') Sfx.tone([523, 659, 784, 1046], .16, 'triangle', .08);
+      else if (result === 'save') Sfx.tone([300, 200], .14, 'square', .07);
+      else Sfx.tone([440, 330], .14, 'sine', .08);
+    },
+    // result: 'goal' | 'save' | 'miss'; dir: 'left' | 'right' (hướng bóng)
+    shoot(result, dir, avatar, name) {
+      const p = $('#pitch');
+      clearTimeout(this._bannerT);
+      $('#pitchBanner').textContent = '';
+      if (this.pitch3d) {
+        Pitch3D.shoot(result, dir, name || '', {
+          onContact: () => Sfx.tone([140, 90], .07, 'square', .04),
+          onArrive: () => this.banner(result),
+        });
+        return;
+      }
+      if (avatar) $('#strikerHead').textContent = avatar;
+      if (name != null) $('#pitchName').textContent = name;
+      p.className = this.pitchBase() + ' kick';
+      void p.offsetWidth;
+      this._bannerT = setTimeout(() => {
+        p.className = `${this.pitchBase()} kick shot res-${result} dir-${dir || 'left'}`;
+        this._bannerT = setTimeout(() => this.banner(result), 520);
+      }, 180);
+    },
     cats(selected, onPick) {
       $('#qCats').innerHTML = Quiz.CATS.map(c => `<button data-c="${c.id}" class="${c.id === selected ? 'active' : ''}"><span>${c.icon}</span>${esc(c.name)}</button>`).join('');
       $$('#qCats button').forEach(b => b.onclick = () => onPick(b.dataset.c));
@@ -622,7 +682,7 @@
   /* ================= Đố vui: chơi đơn ================= */
   const QuizSolo = {
     s: null, cat: store.get('hp_qcat', 'mix'), token: 0, nextT: 0,
-    get secs() { return CFG.quizSeconds || 15; },
+    get secs() { return CFG.quizSeconds || 10; },
     ready() {
       this.stop(); this.s = null;
       showView('quiz'); QuizUI.show('ready');
@@ -630,7 +690,8 @@
       const pickCat = c => { this.cat = c; store.set('hp_qcat', c); QuizUI.cats(c, pickCat); };
       QuizUI.cats(this.cat, pickCat);
       $('#qBest').textContent = Stats.best('quiz');
-      $('#qInfo').textContent = `${CFG.quizQuestions || 10} câu · ${this.secs} giây mỗi câu · đúng và nhanh thì nhiều điểm`;
+      $('#qInfo').textContent = `${CFG.quizQuestions || 25} câu · ${this.secs} giây mỗi câu · trả lời đúng là sút tung lưới`;
+      $('#qBestUnit').textContent = 'bàn';
     },
     stop() { this.token++; clearTimeout(this.nextT); QuizUI.stop(); },
     async start() {
@@ -640,8 +701,8 @@
       $('#btnQuizStart').disabled = false;
       if (tk !== this.token) return;
       const recent = store.get('hp_qrecent', []);
-      const qs = Quiz.make(this.cat, CFG.quizQuestions || 10, recent);
-      store.set('hp_qrecent', recent.concat(qs.map(q => q.q)).slice(-150));
+      const qs = Quiz.make(this.cat, CFG.quizQuestions || 25, recent);
+      store.set('hp_qrecent', recent.concat(qs.map(q => q.q)).slice(-200));
       this.s = { qs, i: 0, score: 0, right: 0 };
       QuizUI.show('play'); $('#btnQuizQuit').hidden = false;
       this.ask();
@@ -651,6 +712,7 @@
       const s = this.s, q = s.qs[s.i], total = this.secs * 1000;
       s.phase = 'q'; s.picked = null;
       $('#btnQuizNext').hidden = true; QuizUI.msg('');
+      QuizUI.pitchReset(avatarOf(Auth.user), Auth.user.name);
       QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: null, correct: null, locked: false, onPick: i => this.answer(i) });
       QuizUI.timer(total, total, true);
       QuizUI.onTimeout = () => this.answer(null);
@@ -659,15 +721,16 @@
       const s = this.s; if (!s || s.phase !== 'q') return;
       s.phase = 'r';
       const left = QuizUI.deadline - Date.now(); QuizUI.stop();
-      const q = s.qs[s.i], ok = i === q.a, gain = Quiz.points(ok, left, this.secs * 1000);
+      const q = s.qs[s.i], ok = i === q.a, gain = ok ? 1 : 0;
       s.score += gain; if (ok) s.right++;
+      QuizUI.shoot(ok ? 'goal' : i == null ? 'miss' : 'save', Math.random() < .5 ? 'left' : 'right');
       QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: i, correct: q.a, locked: true });
-      if (ok) { Sfx.ok(); QuizUI.msg(`${Fun.pick('ok', 'Chính xác!')} +${gain} điểm` + (q.e ? ' · ' + q.e : ''), 'ok'); }
-      else { Sfx.bad(); QuizUI.msg((i == null ? Fun.pick('timeout', 'Hết giờ!') : Fun.pick('quizWrong', 'Sai rồi!')) + ' · Đáp án: ' + q.o[q.a] + (q.e ? ' · ' + q.e : ''), 'err'); }
+      if (ok) { Sfx.ok(); QuizUI.msg(`${Fun.pick('goal', 'Chính xác! Vào lưới!')} +1 bàn` + (q.e ? ' · ' + q.e : ''), 'ok'); }
+      else { Sfx.bad(); QuizUI.msg((i == null ? Fun.pick('timeout', 'Hết giờ!') : Fun.pick('saved', 'Sai rồi, thủ môn bắt bóng!')) + ' · Đáp án: ' + q.o[q.a] + (q.e ? ' · ' + q.e : ''), 'err'); }
       $('#btnQuizNext').hidden = false;
       $('#btnQuizNext').textContent = s.i + 1 < s.qs.length ? 'Câu tiếp →' : 'Xem kết quả';
       const tk = this.token;
-      this.nextT = setTimeout(() => { if (tk === this.token) this.next(); }, q.e ? 4200 : 2800);
+      this.nextT = setTimeout(() => { if (tk === this.token) this.next(); }, q.e ? 4400 : 3200);
     },
     next() {
       const s = this.s; if (!s || s.phase !== 'r') return;
@@ -684,7 +747,7 @@
         art: rec ? '🏆' : s.right >= s.qs.length * .7 ? '🌟' : s.right >= s.qs.length / 2 ? '😊' : '💪',
         title: s.right === s.qs.length ? Fun.pick('perfect', 'Hoàn hảo!') : rec ? Fun.pick('win', 'Kỷ lục mới!')
           : (s.right < s.qs.length / 2 ? Fun.pick('lose', `Đúng ${s.right}/${s.qs.length} câu`) : Fun.pick('good', `Đúng ${s.right}/${s.qs.length} câu`)),
-        text: `Bạn được ${s.score} điểm (đúng ${s.right}/${s.qs.length} câu). Kỷ lục: ${Math.max(prev, s.score)} điểm.`,
+        text: `Bạn ghi ${s.score} bàn sau ${s.qs.length} cú sút (đúng ${s.right}/${s.qs.length} câu). Kỷ lục: ${Math.max(prev, s.score)} bàn.`,
         again: () => this.start(), againLabel: 'Chơi lại', onClose: () => this.ready(),
       });
     },
@@ -982,12 +1045,15 @@
 
   function showResult({ art, title, text, again, againLabel = 'Chơi lại', closeLabel = 'Đóng', onClose }) {
     $('#resultArt').textContent = art; $('#resultTitle').textContent = title; $('#resultText').textContent = text;
+    $('#resultNote').textContent = ''; $('#resultNote').hidden = true;
     const a = $('#btnResultAgain'); a.hidden = !again; a.textContent = againLabel;
     a.onclick = () => { closeModal('#dlgResult'); again && again(); };
     $('#btnResultClose').textContent = closeLabel;
     $('#btnResultClose').onclick = () => { closeModal('#dlgResult'); onClose && onClose(); };
     openModal('#dlgResult');
   }
+
+  const BACK_MS = (CFG.backToRoomSeconds || 8) * 1000;   // hết ván bao lâu thì cả phòng tự về phòng chờ
 
   /* ================= Mạng: online, chat chung, danh sách phòng ================= */
   const Net = {
@@ -1171,6 +1237,7 @@
         .on('broadcast', { event: 'xqdraw' }, ({ payload }) => this.isHost && this.hostXqDraw(payload.from, payload.act))
         .on('broadcast', { event: 'qanswer' }, ({ payload }) => this.isHost && this.hostQuizAnswer(payload.from, payload.i))
         .on('broadcast', { event: 'quit' }, ({ payload }) => this.isHost && this.hostEliminate(payload.from, 'quit'))
+        .on('broadcast', { event: 'back' }, () => { if (this.isHost && this.state && this.state.status === 'ended') this.hostBackToRoom(); })
         .on('broadcast', { event: 'reject' }, ({ payload }) => { if (payload.to === this.me.id) { Sfx.bad(); Play.msg(Fun.err(payload.reason), 'err'); } })
         .on('broadcast', { event: 'hello' }, () => this.isHost && this.broadcast())
         .on('broadcast', { event: 'chat' }, ({ payload }) => this.addChat(payload.name, payload.text))
@@ -1219,7 +1286,7 @@
 
     leave(silent) {
       if (this.closed) return; this.closed = true;
-      clearInterval(this.tick); clearTimeout(this.autoT);
+      clearInterval(this.tick); clearTimeout(this.autoT); clearTimeout(this.backT); clearInterval(this.cdT);
       if (this.isHost) Net.announce(null);
       try { this.ch.untrack(); Auth.sb.removeChannel(this.ch); } catch { /* bỏ qua */ }
       Play.stopTimer(); Play.onTimeout = null; QuizUI.stop();
@@ -1273,7 +1340,7 @@
     }
     newWaiting() {
       if (App.kind === 'xq') return { id: 'w', game: App.game.id, kind: 'xq', variant: store.get('hp_xq_v', 'tuong'), turnMs: (CFG.xqMoveSeconds || 60) * 1000, status: 'waiting', players: [], deadline: 0 };
-      if (App.kind === 'quiz') return { id: 'w', game: App.game.id, kind: 'quiz', cat: store.get('hp_qcat', 'mix'), turnMs: (CFG.quizSeconds || 15) * 1000, status: 'waiting', players: [], deadline: 0 };
+      if (App.kind === 'quiz') return { id: 'w', game: App.game.id, kind: 'quiz', cat: store.get('hp_qcat', 'mix'), turnMs: (CFG.quizSeconds || 10) * 1000, status: 'waiting', players: [], deadline: 0 };
       return { ...E.createGame({ lang: App.lang, turnSeconds: CFG.defaultTurnSeconds || 20, players: [] }), game: App.game.id, kind: 'chain' };
     }
     autoStartCheck(timeoutHit) {
@@ -1318,7 +1385,7 @@
       const b = this.state;
       this.setState(b.kind === 'xq' ? { id: 'w', game: b.game, kind: 'xq', variant: b.variant, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : b.kind === 'quiz' ? { id: 'w', game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
-        : { ...b, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [] });
+        : { ...b, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [], backAt: 0 });
       this.hostSync(false);
     }
     startTick() {
@@ -1440,57 +1507,71 @@
       showResult({
         art: won ? '🏆' : draw ? '🤝' : '🏳️',
         title: won ? Fun.pick('win', 'Bạn thắng!') : draw ? 'Hòa cờ' : (w ? `${w.name} thắng!` : 'Hết ván'),
-        text: `${s.reason || ''}. Ván cờ dài ${Math.ceil(s.pub.history.length / 2)} nước.` + (!quick && !this.isHost ? ' Chờ chủ phòng mở ván mới nhé.' : ''),
+        text: `${s.reason || ''}. Ván cờ dài ${Math.ceil(s.pub.history.length / 2)} nước.`,
         again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); }
-          : (this.isHost ? () => this.hostBackToRoom() : null),
-        againLabel: quick ? 'Tìm trận mới' : 'Về phòng chờ', closeLabel: quick ? 'Về sảnh' : 'Xem lại bàn cờ',
+          : () => this.playAgain(),
+        againLabel: quick ? 'Tìm trận mới' : this.againLabel(), closeLabel: quick ? 'Về sảnh' : 'Xem lại bàn cờ',
         onClose: quick ? () => this.leave() : null,
       });
+      if (!quick) this.backCountdown();
     }
 
-    /* ----- Đố vui online: cả phòng trả lời cùng một câu, đúng + nhanh thì nhiều điểm ----- */
+    /* ----- Đố vui online: ai đúng nhanh nhất ghi bàn, ai sai sớm nhất bị loại ----- */
     async quizStart() {
       try { await Quiz.load(loadDict); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được câu hỏi'); }
       const b = this.state;
-      this.qs = Quiz.make(b.cat, CFG.quizQuestions || 10);
+      this.qs = Quiz.make(b.cat, CFG.quizQuestions || 25);
       const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: 0, alive: true }));
-      this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs,
+      this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, shot: null,
         status: 'playing', players, total: this.qs.length, round: -1, phase: 'r', deadline: 0, winner: null });
       this.quizAsk(0); this.startTick();
     }
     quizAsk(r) {
       const q = this.qs[r];
       this.qAnswers = {};
-      this.setState({ ...this.state, round: r, phase: 'q', q: { c: q.c, q: q.q, o: q.o }, ans: null, e: '', answered: [], picks: {}, deadline: Date.now() + this.state.turnMs });
+      this.setState({ ...this.state, round: r, phase: 'q', q: { c: q.c, q: q.q, o: q.o }, ans: null, e: '', answered: [], picks: {}, shot: null, deadline: Date.now() + this.state.turnMs });
     }
     hostQuizAnswer(from, i) {
       const s = this.state;
-      if (!s || s.kind !== 'quiz' || s.phase !== 'q' || this.qAnswers[from] || !s.players.some(p => p.id === from)) return;
-      this.qAnswers[from] = { i, left: s.deadline - Date.now() };
+      if (!s || s.kind !== 'quiz' || s.phase !== 'q' || this.qAnswers[from] || !s.players.some(p => p.id === from && p.alive)) return;
+      this.qAnswers[from] = { i, left: s.deadline - Date.now(), n: Object.keys(this.qAnswers).length };
       this.setState({ ...s, answered: [...s.answered, from] });
+      // đã có người trả lời đúng (người nhanh nhất ghi bàn) -> công bố luôn
+      if (i === this.qs[s.round].a) return this.quizReveal();
       this.quizMaybeReveal();
     }
     quizMaybeReveal() {
       const s = this.state, present = new Set(this.members.map(m => m.id));
-      const waiting = s.players.filter(p => present.has(p.id) && !s.answered.includes(p.id));
+      const waiting = s.players.filter(p => p.alive && present.has(p.id) && !s.answered.includes(p.id));
       if (!waiting.length) this.quizReveal();
     }
     quizReveal() {
+      // Luật: ai trả lời ĐÚNG nhanh nhất thì ghi bàn (+1). Ai trả lời SỚM NHẤT mà sai thì bị loại.
       const s = this.state, q = this.qs[s.round], picks = {};
+      const order = Object.entries(this.qAnswers).sort((a, b) => a[1].n - b[1].n);   // theo thứ tự chủ phòng nhận được
+      const first = order[0], scorer = order.find(([, a]) => a.i === q.a);
+      const outId = first && first[1].i !== q.a ? first[0] : null;
       const players = s.players.map(p => {
-        const a = this.qAnswers[p.id], ok = !!a && a.i === q.a;
-        const gain = ok ? Quiz.points(true, a.left, s.turnMs) : 0;
-        picks[p.id] = { i: a ? a.i : null, gain };
-        return { ...p, score: p.score + gain };
+        const a = this.qAnswers[p.id];
+        const goal = !!scorer && scorer[0] === p.id, out = p.id === outId;
+        picks[p.id] = { i: a ? a.i : null, goal, out, ok: !!a && a.i === q.a };
+        return { ...p, score: p.score + (goal ? 1 : 0), alive: p.alive && !out };
       });
-      this.setState({ ...s, players, phase: 'r', ans: q.a, e: q.e, picks, deadline: Date.now() + 4200 });
+      const dir = Math.random() < .5 ? 'left' : 'right';
+      const shot = scorer ? { by: scorer[0], result: 'goal', dir } : outId ? { by: outId, result: 'save', dir } : { by: null, result: 'miss', dir };
+      this.setState({ ...s, players, phase: 'r', ans: q.a, e: q.e, picks, shot, deadline: Date.now() + 4600 });
     }
     quizTick() {
       const s = this.state; if (s.status !== 'playing' || Date.now() < s.deadline) return;
       if (s.phase === 'q') return this.quizReveal();
-      if (s.round + 1 < s.total) return this.quizAsk(s.round + 1);
-      const top = s.players.slice().sort((a, b) => b.score - a.score)[0];
-      this.setState({ ...s, status: 'ended', phase: 'end', deadline: 0, winner: top && top.score > 0 ? top.id : null });
+      const alive = s.players.filter(p => p.alive);
+      const over = s.round + 1 >= s.total || alive.length === 0 || (s.players.length >= 2 && alive.length <= 1);
+      if (!over) return this.quizAsk(s.round + 1);
+      // thắng: người còn trụ lại nhiều bàn nhất (nếu chỉ còn 1 người thì người đó thắng)
+      const pool = alive.length ? alive : s.players;
+      const top = pool.slice().sort((a, b) => b.score - a.score)[0];
+      const win = alive.length === 1 ? alive[0] : (top && top.score > 0 ? top : null);
+      this.setState({ ...s, status: 'ended', phase: 'end', deadline: 0, winner: win ? win.id : null });
     }
     async quizTakeover() {
       // chủ phòng cũ thoát giữa chừng: tạo tiếp các câu còn lại
@@ -1504,17 +1585,52 @@
     }
     quizAnswer(i) {
       const s = this.state; if (!s || s.phase !== 'q' || this.myPickRound === s.round) return;
+      const meP = s.players.find(p => p.id === this.me.id); if (!meP || !meP.alive) return;
       this.myPickRound = s.round; this.myPick = i;
       QuizUI.mark(i);
       if (this.isHost) this.hostQuizAnswer(this.me.id, i); else this.send('qanswer', { from: this.me.id, i });
     }
 
-    setState(s) { this.state = s; this.broadcast(); this.onState({ state: s, remaining: s.deadline - Date.now() }, true); this.announce(); }
-    broadcast() { if (this.state) this.send('state', { state: this.state, remaining: this.state.deadline - Date.now() }); }
+    setState(s) {
+      // hết ván trong phòng bạn bè: giữ mọi người trong phòng, tự về phòng chờ sau vài giây
+      if (s.status === 'ended' && !this.opts.quick && !s.backAt) s = { ...s, backAt: Date.now() + BACK_MS };
+      this.state = s; this.broadcast();
+      this.onState({ state: s, remaining: s.deadline - Date.now(), backIn: s.backAt ? s.backAt - Date.now() : 0 }, true);
+      this.announce(); this.scheduleBack();
+    }
+    broadcast() { if (this.state) this.send('state', { state: this.state, remaining: this.state.deadline - Date.now(), backIn: this.state.backAt ? this.state.backAt - Date.now() : 0 }); }
+    scheduleBack() {
+      clearTimeout(this.backT);
+      const s = this.state;
+      if (!this.isHost || !s || s.status !== 'ended' || !s.backAt) return;
+      this.backT = setTimeout(() => { if (this.isHost && this.state && this.state.status === 'ended' && !this.closed) this.hostBackToRoom(); }, Math.max(0, s.backAt - Date.now()));
+    }
+    againLabel() { return this.isHost ? 'Chơi ván mới' : 'Về phòng chờ'; }
+    // nút "Chơi ván mới" (chủ phòng) / "Về phòng chờ" (người chơi khác)
+    playAgain() {
+      if (this.opts.quick) return;
+      if (!this.isHost) { this.send('back', { from: this.me.id }); this.backCountdown(true); return; }
+      if (this.state && this.state.status === 'ended') this.hostBackToRoom();
+      if (this.members.length >= 2) this.hostStart();
+    }
+    // dòng đếm ngược trong bảng kết quả
+    backCountdown(asked) {
+      clearInterval(this.cdT);
+      const el = $('#resultNote');
+      const draw = () => {
+        const s = this.state;
+        if (!s || s.status !== 'ended' || this.closed) { clearInterval(this.cdT); el.hidden = true; return; }
+        const sec = Math.max(0, Math.ceil((this.backLocal - Date.now()) / 1000));
+        el.hidden = false;
+        el.textContent = asked ? 'Đang về phòng chờ...' : `Cả phòng vẫn ở lại, tự về phòng chờ sau ${sec} giây${this.isHost ? ' · bấm "Chơi ván mới" để đá tiếp luôn' : ''}`;
+      };
+      draw(); this.cdT = setInterval(draw, 250);
+    }
 
-    onState({ state, remaining }, fromSelf = false) {
+    onState({ state, remaining, backIn }, fromSelf = false) {
       if (this.closed || (!fromSelf && this.isHost)) return;
       const prev = this.state; this.state = state;
+      if (state.status === 'ended' && backIn) this.backLocal = Date.now() + backIn;
       if (state.game && state.game !== App.game.id) setGame(state.game, true);
       if (state.status === 'waiting') {
         if (this.view !== 'room') { this.view = 'room'; closeModal('#dlgResult'); showView('room'); Play.stopTimer(); QuizUI.stop(); }
@@ -1555,52 +1671,66 @@
     renderQuiz(prev, remaining) {
       const s = this.state, me = this.me.id;
       const meP = s.players.find(p => p.id === me);
-      const newRound = !prev || prev.round !== s.round || prev.kind !== 'quiz';
-      if (newRound) { this.myPick = null; this.myPickRound = -1; QuizUI.msg(s.round === 0 && Fun.on() ? Fun.say('begin') : '', 'info'); }
-      // ghế ngồi: điểm + đã trả lời chưa
+      const name = id => (s.players.find(p => p.id === id) || {}).name || '';
+      const newRound = !prev || prev.round !== s.round || prev.kind !== 'quiz' || prev.id !== s.id;
+      if (newRound) {
+        this.myPick = null; this.myPickRound = -1;
+        QuizUI.msg(s.round === 0 && Fun.on() ? Fun.say('begin') : '', 'info');
+        QuizUI.pitchReset(meP && meP.alive ? avatarOf(meP) : '⚽', '');
+      }
+      // ghế ngồi: số bàn thắng + trạng thái
       $('#qSeats').hidden = false;
-      $('#qSeats').innerHTML = Array.from({ length: MAXP }, (_, i) => {
-        const p = s.players[i];
-        if (!p) return '<li class="empty"><span class="av sm">·</span><span class="nm">Trống</span></li>';
+      $('#qSeats').innerHTML = s.players.map(p => {
         const done = s.phase === 'q' && s.answered && s.answered.includes(p.id);
         const pk = s.phase === 'r' && s.picks && s.picks[p.id];
-        const mark = done ? '<span class="ok">✓</span>' : pk ? `<span class="ok">${pk.gain ? '✅' : '❌'}</span>` : '';
-        return `<li class="${p.id === me ? 'me' : ''}">${mark}<span class="av sm">${esc(avatarOf(p))}</span><span class="nm">${esc(p.name)}</span><span class="sc">${p.score} điểm${pk && pk.gain ? ' (+' + pk.gain + ')' : ''}</span></li>`;
+        const mark = done ? '<span class="ok">✓</span>' : pk ? `<span class="ok">${pk.goal ? '⚽' : pk.out ? '🟥' : pk.ok ? '✅' : pk.i != null ? '❌' : ''}</span>` : '';
+        return `<li class="${p.id === me ? 'me' : ''} ${!p.alive ? 'out' : ''}">${mark}<span class="av sm">${esc(avatarOf(p))}</span><span class="nm">${esc(p.name)}</span><span class="sc">⚽ ${p.score}${pk && pk.goal ? ' (+1)' : ''}</span></li>`;
       }).join('');
       if (!s.q) return;
       const who = {};
       if (s.phase === 'r' && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avatarOf(p)); }
+      const canAnswer = s.phase === 'q' && meP && meP.alive && this.myPickRound !== s.round;
       QuizUI.question(s.q, { num: s.round + 1, total: s.total, score: meP ? meP.score : 0,
         picked: this.myPickRound === s.round ? this.myPick : (s.picks && s.picks[me] ? s.picks[me].i : null),
-        correct: s.phase === 'r' ? s.ans : null, locked: s.phase !== 'q' || !meP || this.myPickRound === s.round, who,
+        correct: s.phase === 'r' ? s.ans : null, locked: !canAnswer, who,
         onPick: i => this.quizAnswer(i) });
       if (s.phase === 'q') QuizUI.timer(Math.max(0, remaining), s.turnMs, true);
       else QuizUI.timer(0, s.turnMs, false);
-      if (s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound)) {
-        const pk = s.picks && s.picks[me];
-        if (pk && pk.gain) { Sfx.ok(); QuizUI.msg(`${Fun.pick('ok', 'Chính xác!')} +${pk.gain} điểm`, 'ok'); }
-        else if (meP) { Sfx.bad(); QuizUI.msg((pk && pk.i != null ? Fun.pick('quizWrong', 'Sai rồi!') : Fun.pick('timeout', 'Hết giờ!')) + ' · Đáp án: ' + s.q.o[s.ans] + (s.e ? ' · ' + s.e : ''), 'err'); }
-        else QuizUI.msg('Đáp án: ' + s.q.o[s.ans], 'info');
+      if (s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound) && s.shot) {
+        const sh = s.shot, shooter = s.players.find(p => p.id === sh.by);
+        QuizUI.shoot(sh.result, sh.dir, shooter ? avatarOf(shooter) : '⚽', shooter ? shooter.name : '');
+        const ans = 'Đáp án: ' + s.q.o[s.ans] + (s.e ? ' · ' + s.e : '');
+        if (sh.result === 'goal') {
+          const mine = sh.by === me;
+          if (mine) Sfx.ok();
+          QuizUI.msg(mine ? `${Fun.pick('goal', 'Bạn ghi bàn!')} · ${ans}` : `${name(sh.by)} trả lời đúng nhanh nhất, sút tung lưới! · ${ans}`, mine ? 'ok' : 'info');
+        } else if (sh.result === 'save') {
+          const mine = sh.by === me;
+          if (mine) { Sfx.lose(); toast(Fun.on() ? Fun.say('out', { who: 'Bạn' }) : 'Bạn bị loại', 3000); }
+          QuizUI.msg(mine ? `${Fun.pick('saved', 'Thủ môn bắt bóng!')} Bạn trả lời sai đầu tiên nên bị loại 🟥 · ${ans}` : `${name(sh.by)} trả lời sai đầu tiên, thủ môn bắt gọn, bị loại 🟥 · ${ans}`, mine ? 'err' : 'info');
+        } else QuizUI.msg(`${Fun.pick('timeout', 'Hết giờ!')} Không ai trả lời đúng · ${ans}`, 'info');
       } else if (s.phase === 'q' && this.myPickRound === s.round && newRoundPick(this, s)) QuizUI.msg(Fun.pick('waiting', 'Đã chọn, chờ mọi người...'), 'info');
-      else if (s.phase === 'q' && !meP) QuizUI.msg('Bạn đang xem, sẽ chơi từ ván sau', 'info');
+      else if (s.phase === 'q' && newRound && meP && !meP.alive) QuizUI.msg('Bạn đã bị loại, đang xem tiếp trận đấu 👀', 'info');
+      else if (s.phase === 'q' && newRound && !meP) QuizUI.msg('Bạn đang xem, sẽ chơi từ ván sau', 'info');
     }
     finishQuiz() {
       const s = this.state; this.recorded = s.id; QuizUI.stop();
-      const rank = s.players.slice().sort((a, b) => b.score - a.score);
+      const rank = s.players.slice().sort((a, b) => (b.alive - a.alive) || (b.score - a.score));
       const meP = s.players.find(p => p.id === this.me.id);
-      const won = s.winner === this.me.id;
+      const won = s.winner === this.me.id, w = s.players.find(p => p.id === s.winner);
       if (meP) Stats.record({ won, words: 0, lang: 'quiz', chain: meP.score, online: true });
       won ? Sfx.win() : Sfx.lose();
       const quick = this.opts.quick;
       showResult({
-        art: won ? '🏆' : '🎉', title: won ? Fun.pick('win', 'Bạn đứng đầu!') : (rank[0] ? `${rank[0].name} đứng đầu!` : 'Hết trận'),
-        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + rank.map((p, i) => `${i + 1}. ${p.name}: ${p.score}`).join(' · ') + (!quick && !this.isHost ? ' — Chờ chủ phòng mở ván mới nhé.' : ''),
+        art: won ? '🏆' : '⚽', title: won ? Fun.pick('win', 'Bạn vô địch!') : (w ? `${w.name} vô địch!` : 'Hết trận'),
+        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + rank.map((p, i) => `${i + 1}. ${p.name}: ${p.score} bàn${p.alive ? '' : ' (bị loại)'}`).join(' · '),
         again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); }
-          : (this.isHost ? () => this.hostBackToRoom() : null),
-        againLabel: quick ? 'Tìm trận mới' : 'Về phòng chờ',
+          : () => this.playAgain(),
+        againLabel: quick ? 'Tìm trận mới' : this.againLabel(),
         closeLabel: quick ? 'Về sảnh' : 'Đóng',
         onClose: quick ? () => this.leave() : null,
       });
+      if (!quick) this.backCountdown();
     }
 
     renderPlay(prev, remaining) {
@@ -1646,14 +1776,14 @@
       const quick = this.opts.quick;
       showResult({
         art: won ? '🏆' : '💗', title: won ? Fun.pick('win', 'Bạn thắng!') : (w ? `${w.name} thắng!` : 'Hết ván'),
-        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + `Chuỗi dài ${s.chain.length - 1} từ.` + (meP ? ` Bạn nối được ${meP.score} từ.` : '') +
-          (!quick && !this.isHost ? ' Chờ chủ phòng mở ván mới nhé.' : ''),
+        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + `Chuỗi dài ${s.chain.length - 1} từ.` + (meP ? ` Bạn nối được ${meP.score} từ.` : ''),
         again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); }
-          : (this.isHost ? () => this.hostBackToRoom() : null),
-        againLabel: quick ? 'Tìm trận mới' : 'Về phòng chờ',
+          : () => this.playAgain(),
+        againLabel: quick ? 'Tìm trận mới' : this.againLabel(),
         closeLabel: quick ? 'Về sảnh' : 'Đóng',
         onClose: quick ? () => this.leave() : null,
       });
+      if (!quick) this.backCountdown();
     }
 
     async ensureDict(lang) { if (!this.dict || this.dict.lang !== lang) this.dict = await loadDict(lang); return this.dict; }
@@ -1685,9 +1815,10 @@
       const quiz = s && s.kind === 'quiz', xq = s && s.kind === 'xq';
       $('#roomVarRow').hidden = !xq;
       if (xq) { $$('#roomVariant button').forEach(b => b.classList.toggle('active', b.dataset.v === s.variant)); $('#roomVariant').classList.toggle('readonly', !this.isHost); }
-      const opts = xq ? (CFG.xqMoveOptions || [30, 60, 120]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
-      if ($('#roomTime').dataset.kind !== (xq ? 'xq' : 'x')) {
-        $('#roomTime').dataset.kind = xq ? 'xq' : 'x';
+      const opts = xq ? (CFG.xqMoveOptions || [30, 60, 120]) : quiz ? (CFG.quizSecondOptions || [10, 15, 20]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
+      const tk = xq ? 'xq' : quiz ? 'q' : 'x';
+      if ($('#roomTime').dataset.kind !== tk) {
+        $('#roomTime').dataset.kind = tk;
         $('#roomTime').innerHTML = opts.map(t => `<button data-s="${t}">${t}s</button>`).join('');
         $$('#roomTime button').forEach(b => b.onclick = () => { const r = Room.current; if (!r) return; if (!r.isHost) return toast('Chỉ chủ phòng được đổi cài đặt'); r.hostSettings({ turnSeconds: +b.dataset.s }); });
       }
@@ -1731,7 +1862,7 @@
       if (error) throw error;
       const rows = data || [];
       const val = r => kind === 'wins' ? r.wins : kind === 'vi' ? r.best_chain_vi : kind === 'quiz' ? r.best_quiz : r.best_chain_en;
-      const icon = kind === 'wins' ? '🏆' : kind === 'quiz' ? '⭐' : '🔗';
+      const icon = kind === 'wins' ? '🏆' : kind === 'quiz' ? '⚽' : '🔗';
       const top = [rows[1], rows[0], rows[2]];
       pod.innerHTML = rows.length ? top.map((r, i) => {
         const place = [2, 1, 3][i];
@@ -1764,7 +1895,7 @@
     $('#profileStats').innerHTML = [
       ['Trận online', s.games], ['Thắng', s.wins], ['Từ đã nối', s.words],
       ['Chuỗi Việt', Math.max(s.best_chain_vi, Stats.best('vi'))], ['Chuỗi Anh', Math.max(s.best_chain_en, Stats.best('en'))],
-      ['Đố vui', Math.max(s.best_quiz || 0, Stats.best('quiz'))],
+      ['Đố vui ⚽', Math.max((s.best_quiz || 0) > 100 ? 0 : (s.best_quiz || 0), Stats.best('quiz'))],
       ['Tỉ lệ thắng', s.games ? Math.round(s.wins / s.games * 100) + '%' : '–'],
     ].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   }
@@ -1787,14 +1918,15 @@
       <li><b>Ghép nhanh / Chơi với bạn bè:</b> phòng 2 người, mỗi nước có giới hạn thời gian (hết giờ là thua). Có xin hòa và đầu hàng.</li></ul>
       <p class="muted small">Ký hiệu biên bản: P2-5 (Pháo cột 2 bình sang cột 5), M8.7 (Mã cột 8 tiến), X1/2 (Xe cột 1 thoái 2 bước). Quân úp có dấu "?".</p>`;
     if (App.kind === 'quiz') return `<h3>Đố vui</h3>
-      <p>Trả lời câu hỏi trắc nghiệm 4 đáp án. Mỗi ván ${CFG.quizQuestions || 10} câu.</p>
-      <p class="eg">Đúng: +100 điểm, cộng thêm tối đa 100 điểm nếu trả lời nhanh</p>
-      <ul><li>Chủ đề: Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí, Từ vựng Anh, Toán nhanh, hoặc Tổng hợp.</li>
+      <p>Mỗi ván ${CFG.quizQuestions || 25} câu trắc nghiệm, mỗi câu ${CFG.quizSeconds || 10} giây. Mỗi câu là một quả phạt đền ⚽.</p>
+      <p class="eg">Ai trả lời ĐÚNG nhanh nhất: sút tung lưới, +1 bàn.<br>Ai trả lời SỚM NHẤT mà sai: thủ môn bắt bóng, bị loại 🟥.</p>
+      <p>Người còn trụ lại với nhiều bàn thắng nhất sau ${CFG.quizQuestions || 25} câu là nhà vô địch. Nếu chỉ còn một người chưa bị loại, người đó thắng luôn.</p>
+      <ul><li>Chủ đề: Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí, Từ vựng Anh, Toán tư duy, hoặc Tổng hợp.</li>
       <li>Câu Từ vựng Anh lấy từ cùng bộ từ điển Anh–Việt của game nối từ.</li></ul>
       <h3>Chế độ chơi</h3><ul>
-      <li><b>Chơi đơn:</b> chọn chủ đề, phá kỷ lục điểm của chính bạn.</li>
+      <li><b>Chơi đơn:</b> đá luân lưu một mình, đúng là vào lưới, sai thì thủ môn bắt. Phá kỷ lục số bàn thắng.</li>
       <li><b>Ghép nhanh:</b> ghép 2–${MAXP} người, cùng trả lời một câu hỏi.</li>
-      <li><b>Chơi với bạn bè:</b> chủ phòng chọn chủ đề và thời gian mỗi câu. Ai nhiều điểm nhất sau ${CFG.quizQuestions || 10} câu thì thắng.</li></ul>`;
+      <li><b>Chơi với bạn bè:</b> phòng 2–${MAXP} người, chủ phòng chọn chủ đề và thời gian mỗi câu.</li></ul>`;
     const vi = App.lang === 'vi';
     return (vi ? `<h3>Nối từ Tiếng Việt</h3>
       <p>Nhập một <b>từ ghép 2 tiếng</b> bắt đầu bằng tiếng cuối của từ trước.</p>

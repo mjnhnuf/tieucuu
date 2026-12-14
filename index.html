@@ -111,16 +111,37 @@
           <p class="sub-title">Chọn chủ đề</p>
           <div class="cat-grid" id="qCats"></div>
           <div class="center-row"><button class="btn btn-accent btn-lg" id="btnQuizStart">Bắt đầu</button></div>
-          <p class="muted center small"><span id="qInfo">10 câu · 15 giây mỗi câu</span> · Kỷ lục: <b id="qBest">0</b> điểm</p>
+          <p class="muted center small"><span id="qInfo">25 câu · 10 giây mỗi câu</span> · Kỷ lục: <b id="qBest">0</b> <span id="qBestUnit">bàn</span></p>
         </div>
         <div id="qPlay" hidden>
           <div class="stats-row">
             <div class="ring" id="qRing">
               <svg viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="34"/><circle class="ring-fg" id="qRingFg" cx="40" cy="40" r="34"/></svg>
-              <b id="qRingText">15</b>
+              <b id="qRingText">10</b>
             </div>
-            <div class="stat"><small>Câu</small><b id="qNum">1/10</b></div>
-            <div class="stat"><small>Điểm</small><b id="qScore">0</b></div>
+            <div class="stat"><small>Câu</small><b id="qNum">1/25</b></div>
+            <div class="stat"><small>Bàn thắng</small><b id="qScore">0</b></div>
+          </div>
+          <div class="pitch" id="pitch" aria-hidden="true">
+            <div class="goal">
+              <div class="net"></div>
+              <div class="keeper" id="keeper">
+                <svg viewBox="0 0 60 80"><circle cx="30" cy="14" r="10" fill="#ffd9b8"/><path d="M22 10q8-9 16 0" fill="#3a2a22"/>
+                  <rect x="17" y="25" width="26" height="28" rx="8" fill="#ffb703"/><text x="30" y="45" text-anchor="middle" font-size="14" font-weight="800" fill="#7a3d00">1</text>
+                  <path d="M17 30 4 18M43 30l13-12" stroke="#ffb703" stroke-width="7" stroke-linecap="round"/>
+                  <circle cx="4" cy="17" r="5" fill="#2bb673"/><circle cx="56" cy="17" r="5" fill="#2bb673"/>
+                  <path d="M23 53v20M37 53v20" stroke="#26324a" stroke-width="7" stroke-linecap="round"/></svg>
+              </div>
+            </div>
+            <div class="spot"></div>
+            <div class="ball" id="ball">⚽</div>
+            <div class="striker" id="striker">
+              <span class="head" id="strikerHead">😺</span>
+              <svg viewBox="0 0 40 50"><rect x="8" y="2" width="24" height="24" rx="7" fill="#ff4f9a"/><text x="20" y="19" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">10</text>
+                <path d="M14 26 10 46M26 26l6 18" stroke="#26324a" stroke-width="6" stroke-linecap="round" class="legs"/></svg>
+              <span class="pname" id="pitchName"></span>
+            </div>
+            <div class="banner" id="pitchBanner"></div>
           </div>
           <div class="word-card quiz-card">
             <button class="wc-corner right" id="btnQuizQuit" title="Dừng chơi"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-1.5 3.5L16 11H7v10z" fill="currentColor"/></svg></button>
@@ -330,6 +351,7 @@
     <div class="result-art" id="resultArt">🏆</div>
     <h2 id="resultTitle">Bạn thắng!</h2>
     <p class="muted" id="resultText"></p>
+    <p class="result-note" id="resultNote" hidden></p>
     <div class="btn-row"><button class="btn btn-ghost" id="btnResultClose">Đóng</button><button class="btn btn-accent grow" id="btnResultAgain">Chơi lại</button></div>
   </dialog>
 
@@ -369,6 +391,7 @@
   <script src="games.js"></script>
   <script src="quiz.js"></script>
   <script src="xiangqi.js"></script>
+  <script src="pitch3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

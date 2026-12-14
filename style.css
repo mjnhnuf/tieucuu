@@ -166,7 +166,7 @@ body.dark .brand-name { color: var(--accent); }
 .stat small { font-size: 14px; color: var(--muted); font-weight: 800; }
 .stat b { font-size: 32px; font-weight: 900; }
 
-.seats { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.seats { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
 .seats li {
   display: grid; justify-items: center; gap: 4px; padding: 10px 4px; border-radius: 18px;
   background: var(--soft); border: 2px solid var(--line); position: relative; transition: transform .2s, border-color .2s;
@@ -528,3 +528,62 @@ body.dark .cmsg .who { color: var(--accent); }
 @media (max-width: 400px) {
   .brand-name { display: none; }
 }
+
+/* ===== Đố vui: sân bóng phạt đền ===== */
+.pitch { position: relative; height: 210px; margin: 4px 0 12px; border-radius: 20px; overflow: hidden;
+  background: repeating-linear-gradient(180deg, #3fae5a 0 26px, #4cbc66 26px 52px);
+  box-shadow: inset 0 -4px 0 rgba(0,0,0,.12), 0 4px 0 var(--line, #f3c6da); }
+.pitch::before { content: ''; position: absolute; left: 50%; top: 0; width: 70%; height: 104px; transform: translateX(-50%);
+  border: 3px solid rgba(255,255,255,.75); border-top: 0; border-radius: 0 0 10px 10px; }
+.pitch .goal { position: absolute; left: 50%; top: 8px; width: 62%; max-width: 300px; height: 82px; transform: translateX(-50%);
+  border: 5px solid #fff; border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: 0 3px 0 rgba(0,0,0,.15); }
+.pitch .net { position: absolute; inset: 0; opacity: .55;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, #fff 9px 10px), repeating-linear-gradient(0deg, transparent 0 9px, #fff 9px 10px); }
+.pitch .keeper { position: absolute; left: 50%; bottom: -6px; width: 46px; height: 62px; transform: translateX(-50%); transition: transform .45s cubic-bezier(.2,.8,.3,1); z-index: 2; }
+.pitch .keeper svg { width: 100%; height: 100%; }
+.pitch .spot { position: absolute; left: 50%; bottom: 36px; width: 8px; height: 5px; border-radius: 50%; background: #fff; transform: translateX(-50%); }
+.pitch .ball { position: absolute; left: 50%; bottom: 30px; font-size: 22px; line-height: 1; transform: translate(-50%, 0); z-index: 3;
+  transition: transform .5s cubic-bezier(.25,.7,.35,1); }
+.pitch .striker { position: absolute; left: calc(50% - 64px); bottom: 6px; width: 40px; text-align: center; z-index: 2; transition: transform .25s; }
+.pitch .striker svg { width: 34px; height: 42px; display: block; margin: -4px auto 0; }
+.pitch .striker .head { font-size: 26px; line-height: 1; display: block; }
+.pitch .striker .pname { position: absolute; left: 50%; top: -16px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 900;
+  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.pitch .banner { position: absolute; left: 0; right: 0; top: 84px; text-align: center; font-size: 26px; font-weight: 900; color: #fff;
+  text-shadow: 0 3px 0 rgba(0,0,0,.25); transform: scale(.4); opacity: 0; transition: .25s; pointer-events: none; z-index: 4; }
+.pitch .banner:not(:empty) { transform: scale(1); opacity: 1; animation: bannerPop .5s; }
+@keyframes bannerPop { 0% { transform: scale(.4) } 60% { transform: scale(1.15) } 100% { transform: scale(1) } }
+
+/* chạy đà */
+.pitch.kick .striker { transform: translate(34px, -4px) rotate(-6deg); }
+/* bóng bay: vào lưới */
+.pitch.shot.res-goal.dir-left .ball { transform: translate(calc(-50% - 92px), -150px) scale(.7) rotate(-540deg); }
+.pitch.shot.res-goal.dir-right .ball { transform: translate(calc(-50% + 92px), -150px) scale(.7) rotate(540deg); }
+/* thủ môn bay hướng ngược lại */
+.pitch.shot.res-goal.dir-left .keeper { transform: translateX(calc(-50% + 70px)) rotate(70deg); }
+.pitch.shot.res-goal.dir-right .keeper { transform: translateX(calc(-50% - 70px)) rotate(-70deg); }
+.pitch.shot.res-goal .net { animation: netShake .5s .45s 2; }
+@keyframes netShake { 0%,100% { transform: none } 30% { transform: scale(1.04, 1.08) } 60% { transform: scale(.98, 1.02) } }
+/* thủ môn bắt bóng */
+.pitch.shot.res-save.dir-left .keeper { transform: translateX(calc(-50% - 52px)) rotate(-28deg); }
+.pitch.shot.res-save.dir-right .keeper { transform: translateX(calc(-50% + 52px)) rotate(28deg); }
+.pitch.shot.res-save.dir-left .ball { transform: translate(calc(-50% - 54px), -128px) scale(.75) rotate(-300deg); }
+.pitch.shot.res-save.dir-right .ball { transform: translate(calc(-50% + 54px), -128px) scale(.75) rotate(300deg); }
+/* không ai sút trúng: bóng bay qua xà */
+.pitch.shot.res-miss .ball { transform: translate(calc(-50% + 40px), -210px) scale(.6) rotate(400deg); }
+.pitch.shot.res-miss .keeper { transform: translateX(-50%) translateY(-6px); }
+.pitch.shot.res-goal .banner { color: #fff36b; }
+.pitch.shot.res-save .banner { color: #fff; }
+@media (max-width: 420px) { .pitch { height: 190px; } .pitch .goal { width: 72%; height: 74px; } .pitch .banner { top: 76px; font-size: 22px; } }
+@media (prefers-reduced-motion: reduce) { .pitch .ball, .pitch .keeper, .pitch .striker { transition-duration: .01s; } }
+body.dark .pitch { filter: brightness(.88); }
+
+/* sân 3D */
+.pitch.is3d { height: clamp(230px, 38vw, 330px); background: #8fd0ff; box-shadow: 0 4px 0 var(--line, #f3c6da); }
+.pitch.is3d::before, .pitch.is3d > .goal, .pitch.is3d > .spot, .pitch.is3d > .ball, .pitch.is3d > .striker { display: none; }
+.pitch canvas.pitch3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pitch.is3d .banner { top: 38%; font-size: 30px; text-shadow: 0 3px 0 rgba(0,0,0,.3), 0 0 18px rgba(255,79,154,.6); }
+@media (max-width: 420px) { .pitch.is3d { height: 250px; } .pitch.is3d .banner { font-size: 24px; } }
+body.dark .pitch.is3d { filter: none; }
+
+.result-note { margin: -4px 0 12px; font-size: 13px; font-weight: 800; color: var(--accent-d); background: var(--accent-soft); border-radius: 12px; padding: 8px 12px; text-align: center; }

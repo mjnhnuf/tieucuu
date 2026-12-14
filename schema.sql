@@ -14,11 +14,13 @@ create table if not exists public.profiles (
   words         int  not null default 0,   -- tổng số từ đã nối
   best_chain_vi int  not null default 0,   -- kỷ lục chơi đơn tiếng Việt
   best_chain_en int  not null default 0,   -- kỷ lục chơi đơn tiếng Anh
-  best_quiz     int  not null default 0,   -- điểm đố vui cao nhất
+  best_quiz     int  not null default 0,   -- số bàn thắng đố vui cao nhất (mỗi ván 25 câu)
   created_at    timestamptz not null default now()
 );
 alter table public.profiles add column if not exists avatar text not null default '🐱';
 alter table public.profiles add column if not exists best_quiz int not null default 0;
+-- Đố vui đổi từ "điểm" sang "bàn thắng": xoá kỷ lục kiểu cũ (chạy lại nhiều lần cũng không sao)
+update public.profiles set best_quiz = 0 where best_quiz > 100;
 
 alter table public.profiles enable row level security;
 drop policy if exists "Ai cũng xem được hồ sơ" on public.profiles;
@@ -64,7 +66,7 @@ begin
   if uid is null then return; end if;
   p_words := greatest(0, least(coalesce(p_words, 0), 300));
   -- với đố vui, p_chain là số điểm của ván (tối đa 200 điểm/câu)
-  p_chain := greatest(0, least(coalesce(p_chain, 0), case when p_lang = 'quiz' then 4000 else 600 end));
+  p_chain := greatest(0, least(coalesce(p_chain, 0), case when p_lang = 'quiz' then 100 else 600 end));
   update public.profiles set
     games = games + case when p_online then 1 else 0 end,
     wins  = wins  + case when p_online and p_won then 1 else 0 end,

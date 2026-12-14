@@ -4,7 +4,7 @@ Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. 
 
 - **Nối từ Tiếng Việt**: dùng từ ghép 2 tiếng. Ví dụ học sinh → sinh viên.
 - **Cờ tướng · Cờ úp**: chơi với máy ở 3 mức Bình thường, Khó, Cao thủ, hoặc 2 người một phòng online.
-- **Đố vui**: trắc nghiệm 4 đáp án, 10 câu mỗi ván. Trả lời đúng và nhanh thì được nhiều điểm. Có 10 chủ đề (xem mục Đố vui bên dưới).
+- **Đố vui** (đá phạt đền): trắc nghiệm 4 đáp án, 25 câu mỗi ván, 10 giây mỗi câu. Ai trả lời đúng nhanh nhất thì sút vào lưới (+1 bàn). Ai trả lời sớm nhất mà sai thì bị thủ môn bắt bóng và bị loại. Có 10 chủ đề (xem mục Đố vui bên dưới).
 - **Nối từ Tiếng Anh**: dùng từ có nghĩa, kèm **phiên âm và nghĩa tiếng Việt**, có loa để nghe đọc. Các từ vô nghĩa (ya, po, pu…) không được chấp nhận.
 
 Mỗi game có 3 chế độ:
@@ -12,8 +12,8 @@ Mỗi game có 3 chế độ:
 | Chế độ | Mô tả |
 |---|---|
 | **Chơi đơn** | Nối liên tục với máy, mỗi lượt 30 giây, có 3 lần gợi ý, lưu kỷ lục |
-| **Ghép nhanh** | Tự ghép 2–4 người đang tìm trận cùng game |
-| **Chơi với bạn bè** | Tạo phòng tối đa 4 người bằng mã 5 số hoặc link mời. Có danh sách phòng đang chờ và chat trong phòng |
+| **Ghép nhanh** | Tự ghép 2–7 người đang tìm trận cùng game |
+| **Chơi với bạn bè** | Tạo phòng tối đa 7 người (Cờ tướng: 2 người) bằng mã 5 số hoặc link mời. Có danh sách phòng đang chờ và chat trong phòng. Hết ván mọi người vẫn ở trong phòng: sau 8 giây cả phòng tự về phòng chờ, chủ phòng có thể bấm **Chơi ván mới** để đá tiếp ngay (đổi số giây ở `backToRoomSeconds` trong `config.js`) |
 
 Ngoài ra web còn có:
 - Tài khoản khách (chơi ngay) hoặc đăng nhập bằng email/Google. Tài khoản khách có thể gắn email/Google sau để giữ tiến trình.
@@ -107,15 +107,22 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 
 ## 6. Đố vui
 
-- **Câu hỏi soạn sẵn** (`quiz.json`): khoảng 230 câu, chia theo chủ đề Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí. Chỉ dùng những kiến thức ổn định, đã được kiểm chứng. Các câu có đáp án dễ gây tranh cãi hoặc dễ thay đổi theo thời gian (chẳng hạn số tỉnh thành sau sáp nhập) đều không đưa vào.
+- **Câu hỏi soạn sẵn** (`quiz.json`): 343 câu, chia theo chủ đề Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí. Chỉ dùng những kiến thức ổn định, đã được kiểm chứng. Các câu có đáp án dễ gây tranh cãi hoặc dễ thay đổi theo thời gian (chẳng hạn số tỉnh thành sau sáp nhập) đều không đưa vào.
 - **Câu hỏi tự sinh**:
   - *Từ vựng Anh*: lấy từ từ điển Anh–Việt của game nối từ, nên có rất nhiều câu không lặp lại.
-  - *Toán nhanh*: gồm cộng, trừ, nhân, chia, phần trăm, bình phương.
+  - *Toán tư duy*: bài toán có lời văn như vận tốc, phần trăm tăng giảm, tuổi, dãy số, làm chung công việc, điểm trung bình, hình học và lãi kép.
 - **Thêm câu hỏi**: mở `quiz.json` rồi thêm một dòng theo mẫu
   `["vn","Câu hỏi?","Đáp án đúng","Sai 1","Sai 2","Sai 3","Giải thích (không bắt buộc)"]`.
   Mã chủ đề: `vn`, `sci`, `world`, `nature`, `idiom`, `riddle`, `fun`.
-- **Chơi online**: cả phòng cùng trả lời một câu. Trả lời đúng được 100 điểm, cộng thêm tối đa 100 điểm tùy tốc độ. Sau 10 câu, ai nhiều điểm nhất thì thắng. Chủ phòng chọn chủ đề và thời gian cho mỗi câu.
-- **Cập nhật cơ sở dữ liệu**: nếu đã chạy `schema.sql` trước đây, bạn cần chạy lại để có cột điểm đố vui và tab bảng xếp hạng Đố vui.
+- **Chơi online** (2–7 người): cả phòng cùng trả lời một câu.
+  - Ai trả lời **đúng nhanh nhất** thì sút tung lưới, thủ môn bay ngược hướng, được +1 bàn.
+  - Ai trả lời **sớm nhất mà sai** thì thủ môn bắt bóng, người đó bị loại (vẫn được xem tiếp).
+  - Hết 25 câu, người còn trụ lại có nhiều bàn nhất là nhà vô địch. Nếu chỉ còn một người chưa bị loại thì người đó thắng luôn.
+  - Chủ phòng chọn chủ đề và thời gian mỗi câu (10, 15 hoặc 20 giây).
+- **Chơi đơn**: đá luân lưu một mình, đúng thì vào lưới, sai thì thủ môn bắt, hết giờ thì bóng ra ngoài. Không bị loại, kỷ lục tính bằng số bàn thắng.
+- Đổi số câu, số giây mặc định trong `config.js` (`quizQuestions`, `quizSeconds`).
+- **Sân bóng 3D** (`pitch3d.js` + `three.min.js`): cầu thủ chạy đà, sút, thủ môn bay người, tên người trả lời nhanh nhất in trên lưng áo. Máy nào không hỗ trợ 3D (WebGL) sẽ tự dùng sân 2D đơn giản.
+- **Cập nhật cơ sở dữ liệu**: nếu đã chạy `schema.sql` trước đây, bạn cần chạy lại để có cột kỷ lục đố vui, tab bảng xếp hạng Đố vui và xoá các kỷ lục tính bằng điểm kiểu cũ.
 
 ## 7. Cờ tướng & Cờ úp
 

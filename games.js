@@ -11,17 +11,17 @@
   window.GAMES = [
     {
       id: 'noi-tu-vi', kind: 'chain', theme: 'vi', lang: 'vi', ready: true,
-      name: 'Nối từ Tiếng Việt', short: 'Nối từ Việt', tag: '2–4 người',
+      name: 'Nối từ Tiếng Việt', short: 'Nối từ Việt', tag: '2–7 người',
       icon: tile('#ff5c9a', '#c2185b', txt('Ă', 22, 31) + '<circle cx="36" cy="34" r="4" fill="#fff"/><circle cx="12" cy="34" r="4" fill="#fff" opacity=".6"/>'),
     },
     {
       id: 'noi-tu-en', kind: 'chain', theme: 'en', lang: 'en', ready: true,
-      name: 'Nối từ Tiếng Anh', short: 'Nối từ Anh', tag: '2–4 người',
+      name: 'Nối từ Tiếng Anh', short: 'Nối từ Anh', tag: '2–7 người',
       icon: tile('#9b6bff', '#6237c8', txt('Ab', 19, 30) + '<path d="M14 36h20" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>'),
     },
     {
       id: 'do-vui', kind: 'quiz', theme: 'quiz', ready: true,
-      name: 'Đố vui', short: 'Đố vui', tag: '1–4 người',
+      name: 'Đố vui', short: 'Đố vui', tag: '1–7 người',
       icon: tile('#ff7a59', '#d9502f', txt('?', 27, 33) + '<circle cx="37" cy="13" r="3" fill="#fff" opacity=".7"/><circle cx="11" cy="35" r="2.4" fill="#fff" opacity=".6"/>'),
     },
     {
