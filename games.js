@@ -1,7 +1,7 @@
 /*
  * Danh sách game trên web. Thêm game mới: thêm một mục vào GAMES.
  * ready: false  -> hiện nhãn "Sắp ra mắt".
- * accent: màu chủ đạo của game (đổi màu cả giao diện khi chọn game đó).
+ * kind: 'chain' (nối từ) | 'quiz' (đố vui).  theme: bộ màu trong style.css (body[data-game=...]).
  */
 (function () {
   const tile = (bg, shade, inner) =>
@@ -10,14 +10,19 @@
 
   window.GAMES = [
     {
-      id: 'noi-tu-vi', lang: 'vi', ready: true, accent: 'pink',
+      id: 'noi-tu-vi', kind: 'chain', theme: 'vi', lang: 'vi', ready: true,
       name: 'Nối từ Tiếng Việt', short: 'Nối từ Việt', tag: '2–4 người',
       icon: tile('#ff5c9a', '#c2185b', txt('Ă', 22, 31) + '<circle cx="36" cy="34" r="4" fill="#fff"/><circle cx="12" cy="34" r="4" fill="#fff" opacity=".6"/>'),
     },
     {
-      id: 'noi-tu-en', lang: 'en', ready: true, accent: 'violet',
+      id: 'noi-tu-en', kind: 'chain', theme: 'en', lang: 'en', ready: true,
       name: 'Nối từ Tiếng Anh', short: 'Nối từ Anh', tag: '2–4 người',
       icon: tile('#9b6bff', '#6237c8', txt('Ab', 19, 30) + '<path d="M14 36h20" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>'),
+    },
+    {
+      id: 'do-vui', kind: 'quiz', theme: 'quiz', ready: true,
+      name: 'Đố vui', short: 'Đố vui', tag: '1–4 người',
+      icon: tile('#ff7a59', '#d9502f', txt('?', 27, 33) + '<circle cx="37" cy="13" r="3" fill="#fff" opacity=".7"/><circle cx="11" cy="35" r="2.4" fill="#fff" opacity=".6"/>'),
     },
     {
       id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',
@@ -31,9 +36,6 @@
       id: 'ghep-chu', ready: false, name: 'Xếp chữ', short: 'Xếp chữ', tag: 'Sắp ra mắt',
       icon: tile('#ffca28', '#e09c00', '<rect x="9" y="15" width="13" height="15" rx="3" fill="#fff"/><rect x="26" y="15" width="13" height="15" rx="3" fill="#fff" transform="rotate(8 32 22)"/>' + '<text x="15.5" y="27" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="11" fill="#e09c00">C</text><text x="32.5" y="27.5" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="11" fill="#e09c00" transform="rotate(8 32 22)">H</text>'),
     },
-    {
-      id: 'do-vui', ready: false, name: 'Đố vui', short: 'Đố vui', tag: 'Sắp ra mắt',
-      icon: tile('#66bb6a', '#2e7d32', txt('?', 26, 33)),
-    },
+
   ];
 })();

@@ -96,6 +96,40 @@
         <div class="center-row" id="leaveMatchRow" hidden><button class="btn btn-ghost sm" id="btnLeaveMatch">Rời trận</button></div>
       </div>
 
+      <!-- ===== Đố vui ===== -->
+      <div class="view" id="view-quiz" hidden>
+        <ul class="seats" id="qSeats" hidden></ul>
+        <div id="qReady">
+          <p class="sub-title">Chọn chủ đề</p>
+          <div class="cat-grid" id="qCats"></div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnQuizStart">Bắt đầu</button></div>
+          <p class="muted center small"><span id="qInfo">10 câu · 15 giây mỗi câu</span> · Kỷ lục: <b id="qBest">0</b> điểm</p>
+        </div>
+        <div id="qPlay" hidden>
+          <div class="stats-row">
+            <div class="ring" id="qRing">
+              <svg viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="34"/><circle class="ring-fg" id="qRingFg" cx="40" cy="40" r="34"/></svg>
+              <b id="qRingText">15</b>
+            </div>
+            <div class="stat"><small>Câu</small><b id="qNum">1/10</b></div>
+            <div class="stat"><small>Điểm</small><b id="qScore">0</b></div>
+          </div>
+          <div class="word-card quiz-card">
+            <button class="wc-corner right" id="btnQuizQuit" title="Dừng chơi"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-1.5 3.5L16 11H7v10z" fill="currentColor"/></svg></button>
+            <p class="wc-label" id="qCat">Tổng hợp</p>
+            <p class="q-text" id="qText"></p>
+          </div>
+          <div class="answers" id="qAnswers"></div>
+          <p class="play-msg" id="qMsg" role="status" aria-live="polite"></p>
+          <div class="center-row"><button class="btn btn-accent" id="btnQuizNext" hidden>Câu tiếp →</button></div>
+          <div class="room-chat" id="quizChat" hidden>
+            <div class="mini-chat-log" id="quizChatLog"></div>
+            <form class="chat-input" data-roomchat><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+          <div class="center-row" id="leaveQuizRow" hidden><button class="btn btn-ghost sm" id="btnLeaveQuiz">Rời trận</button></div>
+        </div>
+      </div>
+
       <!-- ===== Ghép nhanh ===== -->
       <div class="view" id="view-quick" hidden>
         <div class="quick-box" id="quickIdle">
@@ -106,7 +140,7 @@
         </div>
         <div class="quick-box" id="quickSearching" hidden>
           <div class="radar" aria-hidden="true"><i></i><i></i><i></i><span class="av big" id="radarAvatar">🐱</span></div>
-          <h3>Đang tìm đối thủ<span class="dots"></span></h3>
+          <h3><span id="searchTitle">Đang tìm đối thủ</span><span class="dots"></span></h3>
           <p class="muted"><b id="queueCount">1</b> người đang chờ · <span id="queueTime">0s</span></p>
           <button class="btn btn-ghost wide" id="btnCancelMatch">Hủy tìm</button>
         </div>
@@ -138,7 +172,8 @@
         </div>
         <ul class="slots" id="roomSlots"></ul>
         <div class="room-settings">
-          <div class="setting-row"><span>Thời gian mỗi lượt</span><div class="seg" id="roomTime"></div></div>
+          <div class="setting-row" id="roomCatRow" hidden><span>Chủ đề</span><select class="select" id="roomCat"></select></div>
+          <div class="setting-row"><span id="roomTimeLabel">Thời gian mỗi lượt</span><div class="seg" id="roomTime"></div></div>
           <label class="setting-row"><span>Hiện trong danh sách phòng chờ</span><input type="checkbox" class="switch" id="roomPublic" checked /></label>
         </div>
         <p class="muted center" id="roomHint"></p>
@@ -201,6 +236,7 @@
       <button data-lb="wins" class="active">Trận thắng</button>
       <button data-lb="vi">Chuỗi Việt</button>
       <button data-lb="en">Chuỗi Anh</button>
+      <button data-lb="quiz">Đố vui</button>
     </div>
     <div class="podium" id="podium"></div>
     <ol class="lb-list" id="lbList"></ol>
@@ -212,6 +248,7 @@
     <label class="setting-box"><span>Hiệu ứng âm thanh</span><input type="checkbox" class="switch" id="setSound" checked /></label>
     <input type="range" id="setVolume" min="0" max="100" value="70" />
     <label class="setting-box"><span>Đọc từ<small>Tự đọc to từ tiếng Anh vừa nối</small></span><input type="checkbox" class="switch" id="setSpeak" /></label>
+    <label class="setting-box"><span>Nói chuyện kiểu vui<small>"Sai rồi ní ơi", "Đừng lụi nữa fen"…</small></span><input type="checkbox" class="switch" id="setFun" checked /></label>
     <button class="btn btn-ghost wide" id="btnSignOut2">Đăng xuất</button>
   </dialog>
 
@@ -256,6 +293,7 @@
   <script src="config.js"></script>
   <script src="engine.js"></script>
   <script src="games.js"></script>
+  <script src="quiz.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -37,7 +37,7 @@
     apply() {
       document.body.classList.toggle('dark', this.v.theme === 'dark');
       $$('#themeTabs button').forEach(b => b.classList.toggle('active', b.dataset.theme === this.v.theme));
-      $('#setSound').checked = this.v.sound; $('#setVolume').value = this.v.volume; $('#setSpeak').checked = this.v.speak;
+      $('#setSound').checked = this.v.sound; $('#setVolume').value = this.v.volume; $('#setSpeak').checked = this.v.speak; $('#setFun').checked = this.v.fun !== false;
       $('#btnMute').innerHTML = this.v.sound
         ? '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -77,6 +77,81 @@
       speechSynthesis.speak(u);
     } catch { /* bỏ qua */ }
   }
+
+  /* ================= Lời thoại vui (ní / fen) ================= */
+  // Thêm/bớt câu thoải mái. {n} = "ní" hoặc "fen" (ngẫu nhiên), {N} = viết hoa chữ đầu.
+  const FUN = {
+    // nối từ: từ sai / không có nghĩa
+    wrong: ['Hong phải {n} ơi 😝', 'Đừng lụi nữa {n} 🙈', '{N} ơi là {n} 🤦', 'Bịa từ hả {n}? 😏', 'Từ này lạ hoắc nha {n} 👀',
+      'Ủa alo {n}? 📞', 'Sai sai sao á {n} 🤔', 'Trật lất rồi {n} ơi 🙈', 'Thua đi {n} ơi 😜', 'Tra từ điển lại đi {n} 📖',
+      'Từ này ai dạy {n} vậy? 🤨', 'Chế từ mới hả {n}? 🧪', 'Hơi sai á nha {n} 😅', 'U là trời {n} ơi 😩', 'Chời ơi {n} 🤦',
+      'Ủa em? 🙃', 'Sai một li đi một dặm đó {n} 🛣️', 'Tấu hài hả {n}? 🤡', 'Cứu {n} với 🆘', 'Bình tĩnh nghĩ lại đi {n} 🧘',
+      'Lụi trúng thì hay, lụi trật thì quê nha {n} 😆', 'Từ điển nói "không quen" nha {n} 📕', 'Ơ kìa {n} 😳',
+      'Gõ lộn hả {n}? ⌨️', 'Sai rồi mà còn tự tin dữ vậy {n} 😂', 'Hông có từ này đâu {n} ơi 🙅'],
+    // nối từ: dùng lại từ cũ
+    used: ['Từ này xài rồi {n} ơi 🙄', 'Nhai lại hả {n}? 😜', 'Cũ rồi {n} ơi, kiếm từ mới đi 🙄', 'Hàng second-hand rồi {n} 🛍️',
+      'Copy paste hả {n}? 📋', 'Từ này có người xí rồi {n} 🙅', 'Đồ cũ không nhận nha {n} 🚫', 'Nghe quen quen nha {n} 🤨'],
+    // nối từ: sai chữ / tiếng đầu
+    start: ['Nối sai đầu rồi {n} ơi 😵', 'Nhìn kỹ chữ đầu nha {n} 👀', 'Lạc đề rồi {n} ơi 😵‍💫', 'Đầu đuôi không khớp nha {n} 🧩',
+      'Nối lộn toa rồi {n} 🚂', 'Đọc kỹ đề đi {n} ơi 📌', 'Ủa nối vô đâu vậy {n}? 🧭'],
+    // đúng (cả nối từ và đố vui)
+    ok: ['Ngon lành {n} ơi 😎', 'Khét lẹt 🔥', 'Đỉnh nóc kịch trần {n} ơi 🚀', 'Quá dữ {n} 💪', 'Chuẩn không cần chỉnh ✨',
+      'Gắt quá {n} ơi 🔥', '{N} khôn quá nha 🧠', 'Đúng rồi {n} ơi 👏', 'Xịn xò quá {n} 💎', 'Chuẩn bài luôn {n} 📚',
+      'Mười điểm {n} ơi 💯', 'Ao trình rồi {n} 😤', 'Nét căng {n} 📸', 'Quá đã {n} ơi 🤩', 'Bậc thầy đây rồi 🎓',
+      'Óc ách gì đâu, thông minh dữ {n} 🧠', 'Ngầu quá {n} 😎', 'Vậy mới là {n} chứ 👍', 'Tuyệt cú mèo {n} 🐱',
+      'Không thể cản nổi {n} 🚄', 'Nhanh như chớp {n} ⚡', 'Gáy được rồi đó {n} 🐓', 'Ét o ét, {n} giỏi quá 🆘😂'],
+    // đố vui: chọn sai
+    quizWrong: ['Sai rồi {n} ơi 😭', '{N} gà quá 🐔', 'Trật lất rồi {n} 🙈', 'Hụt rồi {n} ơi 😅', 'Thôi xong {n} ơi 🫠',
+      '{N} ơi là {n} 🤦', 'Đừng lụi nữa {n} 🙈', 'Tạch rồi {n} ơi 💀', 'Toang rồi {n} ơi 💥', 'Hết cứu {n} ơi 🚑',
+      'Lụi trật rồi {n} 🎯', 'Non và xanh lắm {n} ơi 🌱', 'Học lại bài nha {n} 📚', 'Sai nhẹ thôi mà {n} 😅',
+      'Trầm cảm luôn {n} ơi 😶‍🌫️', 'Ủa sao chọn vậy {n}? 🤨', 'Câu này dễ mà {n} 😩', 'Gần đúng… nhưng sai {n} ơi 😬',
+      'Chấp nhận sự thật đi {n} 🫥', 'Đen thôi đỏ quên đi {n} 🎲'],
+    // hết giờ
+    timeout: ['Ngủ gật hả {n}? 😴', 'Chậm quá {n} ơi 🐢', 'Hết giờ rồi {n} 🫠', 'Đứng hình luôn hả {n}? 🧊', 'Treo máy hả {n}? 💤',
+      'Mải nghĩ gì vậy {n}? 💭', 'Lag hả {n}? 📶', 'Thời gian không chờ ai đâu {n} ⏰', 'Rùa bò còn nhanh hơn {n} 🐢',
+      'Đi pha mì hả {n}? 🍜'],
+    // thua / dừng
+    lose: ['Thua đi {n} ơi 🏳️', 'Hết giờ rồi {n} 🫠', 'Bí rồi hả {n}? 😜', 'Thôi xong {n} ơi 🫠', 'Gà quá {n} ơi 🐔',
+      'Toang thật rồi {n} 💥', 'Về luyện thêm nha {n} 🥋', 'Thua keo này ta bày keo khác {n} 💪', 'Thất bại là mẹ thành công {n} ơi 🌱',
+      'Không sao, làm ván nữa đi {n} 🔁', 'Hôm nay chưa phải ngày của {n} 🌧️', 'Thua nhưng không nhục nha {n} 😤'],
+    // thắng / kỷ lục
+    win: ['Quá đỉnh {n} ơi 🏆', 'Kỷ lục mới nè {n} 🏆', '{N} là nhất luôn 👑', 'Khét lẹt {n} ơi 🔥', 'Vô địch thiên hạ luôn {n} 🥇',
+      'Đỉnh nóc kịch trần bay phấp phới {n} 🚀', 'Ai cản nổi {n} đây 😤', 'Flex đi {n} ơi 💪', 'Gáy to lên {n} 🐓',
+      'Huyền thoại gọi tên {n} 🌟', 'Trùm cuối là đây {n} 👑'],
+    // máy bí từ (chơi đơn nối từ)
+    botStuck: ['Máy bí từ rồi {n} ơi 🤖💦', 'Máy chịu thua {n} luôn 🤖🏳️', '{N} làm máy đứng hình rồi 🤖🧊', 'Máy khóc thét luôn {n} 🤖😭',
+      'Máy xin hàng rồi {n} 🤖🙏', 'Máy bị {n} hack não 🤖🌀'],
+    // gợi ý
+    hint: ['Gợi ý nè {n}', 'Nhắc nhẹ nè {n}', 'Bí hả {n}? Đây nè', 'Nói nhỏ nè {n} 🤫', 'Tặng {n} nè 🎁', 'Bật mí nè {n} 🔍'],
+    noHint: ['Hết gợi ý rồi {n} ơi, tự lực cánh sinh nha 💪', 'Hết quyền trợ giúp rồi {n} 🙅', 'Gợi ý cạn rồi {n}, chiến đi 🔥'],
+    // online
+    out: ['{who} bị loại rồi {n} ơi 🫠', '{who} out rồi {n} 👋', 'Tạm biệt {who} nha {n} 👋', '{who} bay màu rồi {n} 💨',
+      '{who} lên thuyền ra đảo rồi {n} 🏝️', 'Một chiến binh đã ngã: {who} 🪦'],
+    waiting: ['Chọn rồi, chờ mấy {n} khác nha ⏳', 'Đã chốt! Chờ mọi người xíu {n} ⏳', 'Chốt đơn! Ngồi chờ nha {n} 🍿', 'Đã khóa đáp án nha {n} 🔒'],
+    myTurn: ['Tới lượt {n} rồi đó 👉', 'Tới công chuyện rồi {n} ơi 🔥', 'Lên đi {n} 💪', 'Sân khấu là của {n} 🎤', 'Show đi {n} ơi ✨'],
+    otherTurn: ['{who} đang nghĩ… 🤔', 'Chờ {who} nha {n} ⏳', '{who} đang vắt óc 🧠', 'Coi {who} xử lý sao nè 👀'],
+    matchFound: ['Có kèo rồi {n} ơi ⚔️', 'Tìm được đối thủ rồi {n} 🔥', 'Vào trận thôi {n} 🎮', 'Đối thủ tới rồi {n}, chiến! ⚔️'],
+    searching: ['Đang lùng đối thủ cho {n}', 'Đang kiếm kèo cho {n}', 'Đang gọi đồng bọn cho {n}', 'Chờ xíu nha {n}, đang tìm người'],
+    begin: ['Vào trận nha {n} 🔥', 'Chiến thôi {n} ơi ⚔️', 'Bắt đầu nè {n}, tập trung 🎯', 'Lên đồ chuẩn bị {n} 🛡️'],
+    perfect: ['Không sai câu nào luôn {n} ơi 💯', 'Thiên tài là đây {n} 🧠👑', '{N} học hết bách khoa toàn thư hả 📚💯'],
+    good: ['Cũng được đó {n} 😎', 'Ổn áp nha {n} 👍', 'Khá lắm {n} ơi 👏', 'Ngon nghẻ đó {n} 😋'],
+  };
+  const Fun = {
+    on() { return Settings.v.fun !== false; },
+    say(key, vars = {}) {
+      const n = Math.random() < .5 ? 'ní' : 'fen';
+      const t = FUN[key][Math.floor(Math.random() * FUN[key].length)];
+      return t.replace(/\{N\}/g, n[0].toUpperCase() + n.slice(1)).replace(/\{n\}/g, n).replace(/\{who\}/g, vars.who || '');
+    },
+    // báo lỗi nối từ: câu vui + lý do thật (để người chơi biết sai chỗ nào)
+    err(reason) {
+      if (!this.on()) return reason;
+      const key = /đã được dùng|đã dùng/.test(reason) ? 'used' : /bắt đầu bằng/.test(reason) ? 'start' : 'wrong';
+      return `${this.say(key)} · ${reason}`;
+    },
+    ok(word) { return this.on() ? `${this.say('ok')} · ✓ ${word}` : '✓ ' + word; },
+    pick(key, plain) { return this.on() ? this.say(key) : plain; },
+  };
 
   /* ================= Từ điển ================= */
   const dictCache = {};
@@ -181,7 +256,7 @@
   const Stats = {
     async get() {
       if (!ONLINE) return { ...EMPTY_STATS, ...store.get('hp_local_stats', {}) };
-      const { data } = await Auth.sb.from('profiles').select('games,wins,words,best_chain_vi,best_chain_en').eq('id', Auth.user.id).maybeSingle();
+      const { data } = await Auth.sb.from('profiles').select('games,wins,words,best_chain_vi,best_chain_en,best_quiz').eq('id', Auth.user.id).maybeSingle();
       return { ...EMPTY_STATS, ...(data || {}) };
     },
     best(lang) { return store.get('hp_best_' + lang, 0); },
@@ -191,7 +266,7 @@
         if (!ONLINE) {
           const s = { ...EMPTY_STATS, ...store.get('hp_local_stats', {}) };
           if (online) { s.games++; if (won) s.wins++; }
-          s.words += words; const k = 'best_chain_' + lang; s[k] = Math.max(s[k], chain);
+          s.words += words; const k = lang === 'quiz' ? 'best_quiz' : 'best_chain_' + lang; s[k] = Math.max(s[k] || 0, chain);
           store.set('hp_local_stats', s); return;
         }
         await Auth.sb.rpc('record_game', { p_won: !!won, p_words: words, p_lang: lang, p_chain: chain, p_online: !!online });
@@ -205,6 +280,7 @@
     mode: 'solo',
     busy: null,        // 'queue' | 'room' khi đang ở trong hoạt động online
     get lang() { return this.game.lang; },
+    get kind() { return this.game.kind; },
   };
 
   function gameCard(g, current) {
@@ -226,10 +302,11 @@
     const g = GAMES.find(x => x.id === id && x.ready); if (!g) return;
     if (App.busy && !force) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
     App.game = g; store.set('hp_game', g.id);
-    document.body.dataset.game = g.lang;
+    document.body.dataset.game = g.theme;
     $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name;
     renderGameLists();
-    loadDict(g.lang).catch(() => {});
+    if (g.lang) loadDict(g.lang).catch(() => {});
+    else Quiz.load(loadDict).catch(() => {});
     if (!App.busy) setMode(App.mode);
   }
 
@@ -241,8 +318,11 @@
     if (App.busy) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
     App.mode = mode;
     $$('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-    Solo.stop();
-    if (mode === 'solo') { showView('play'); Solo.ready(); }
+    Solo.stop(); QuizSolo.stop();
+    if (mode === 'solo') {
+      if (App.kind === 'quiz') { showView('quiz'); QuizSolo.ready(); }
+      else { showView('play'); Solo.ready(); }
+    }
     else if (mode === 'quick') {
       showView('quick');
       $('#quickOffline').hidden = ONLINE; $('#quickIdle').hidden = !ONLINE; $('#quickSearching').hidden = true;
@@ -408,7 +488,7 @@
       this.s = { status: 'playing', lang, current: first, used: [first], hist: [{ word: first, by: 'mở đầu' }], count: 0, hints: CFG.hintsPerGame ?? 3 };
       $('#btnStartSolo').hidden = true; $('#btnHint').hidden = false; $('#btnFlag').hidden = false;
       $('#hintLeft').textContent = this.s.hints;
-      Play.msg(''); Play.clearInput();
+      Play.msg(Fun.on() ? Fun.say('begin') : '', 'info'); Play.clearInput();
       this.myTurn();
     },
     myTurn() {
@@ -426,8 +506,8 @@
       const s = this.s; if (!s || s.status !== 'playing') return;
       const word = Play.compose(s.lang, s.current, raw);
       const r = E.checkWord(s.lang, this.dict, s.current, s.used, word);
-      if (!r.ok) { Sfx.bad(); return Play.msg(r.reason, 'err'); }
-      Sfx.ok(); Play.msg('✓ ' + r.word, 'ok'); Play.clearInput();
+      if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err'); }
+      Sfx.ok(); Play.msg(Fun.ok(r.word), 'ok'); Play.clearInput();
       s.count++; s.current = r.word; s.used.push(r.word); s.hist.push({ word: r.word, mine: true, by: 'bạn' });
       s.status = 'thinking'; Play.stopTimer(); Play.onTimeout = null;
       Play.stats(s.count, Math.max(Stats.best(s.lang), s.count));
@@ -441,7 +521,7 @@
           s.count++;
           const fresh = this.dict.randomStart();
           s.current = fresh; s.used.push(fresh); s.hist.push({ word: fresh, by: 'từ mới' });
-          Play.msg('Máy bí từ! Bạn được cộng 1 điểm 🎉', 'info'); Sfx.win();
+          Play.msg(Fun.pick('botStuck', 'Máy bí từ!') + ' Bạn được +1 điểm 🎉', 'info'); Sfx.win();
         } else {
           s.current = w; s.used.push(w); s.hist.push({ word: w, by: 'máy' });
           Play.msg('');
@@ -451,11 +531,11 @@
     },
     hint() {
       const s = this.s; if (!s || s.status !== 'playing') return;
-      if (s.hints <= 0) return toast('Bạn đã dùng hết gợi ý');
+      if (s.hints <= 0) return toast(Fun.pick('noHint', 'Bạn đã dùng hết gợi ý'));
       const w = E.pickWord(s.lang, this.dict, s.current, s.used);
       if (!w) return Play.msg('Không còn từ nào để nối, hãy bấm cờ để qua lượt', 'info');
       s.hints--; $('#hintLeft').textContent = s.hints;
-      Play.msg('Gợi ý: ' + Play.hintText(s.lang, w), 'info');
+      Play.msg(Fun.pick('hint', 'Gợi ý') + ': ' + Play.hintText(s.lang, w), 'info');
     },
     over(why) {
       const s = this.s; if (!s || (s.status !== 'playing' && s.status !== 'thinking')) return;
@@ -468,11 +548,139 @@
       newRec ? Sfx.win() : Sfx.lose();
       showResult({
         art: newRec ? '🏆' : (why === 'timeout' ? '⏰' : '🏳️'),
-        title: newRec ? 'Kỷ lục mới!' : (why === 'timeout' ? 'Hết giờ!' : 'Bạn chịu thua'),
+        title: newRec ? Fun.pick('win', 'Kỷ lục mới!') : Fun.pick('lose', why === 'timeout' ? 'Hết giờ!' : 'Bạn chịu thua'),
         text: `Bạn nối được ${s.count} từ. Kỷ lục: ${Math.max(prev, s.count)}.` + (answer ? ` Có thể nối: "${answer}".` : ''),
         again: () => this.start(), againLabel: 'Chơi lại',
         onClose: () => this.ready(),
       });
+    },
+  };
+
+  /* ================= Đố vui: giao diện dùng chung ================= */
+  const QuizUI = {
+    raf: 0, deadline: 0, total: 15000, running: false, onTimeout: null, lastSec: -1,
+    show(part) { $('#qReady').hidden = part !== 'ready'; $('#qPlay').hidden = part !== 'play'; },
+    timer(remaining, total, running) {
+      this.total = total; this.running = running; this.deadline = Date.now() + remaining; this.lastSec = -1;
+      if (!this.raf) this.loop();
+      if (!running) this.draw(remaining);
+    },
+    draw(left) {
+      const ratio = Math.max(0, Math.min(1, left / this.total));
+      $('#qRingFg').style.strokeDashoffset = String(213.6 * (1 - ratio));
+      const sec = Math.ceil(left / 1000); $('#qRingText').textContent = sec;
+      $('#qRing').classList.toggle('warn', ratio < .5 && ratio >= .25);
+      $('#qRing').classList.toggle('danger', ratio < .25 && this.running);
+      return sec;
+    },
+    loop() {
+      const step = () => {
+        if (this.running) {
+          const left = Math.max(0, this.deadline - Date.now()), sec = this.draw(left);
+          if (sec !== this.lastSec && sec <= 3 && sec > 0) Sfx.tick();
+          this.lastSec = sec;
+          if (left <= 0 && this.onTimeout) { const f = this.onTimeout; this.onTimeout = null; f(); }
+        }
+        this.raf = requestAnimationFrame(step);
+      };
+      step();
+    },
+    stop() { this.running = false; this.onTimeout = null; $('#qRing').classList.remove('danger'); },
+    // q: {c, q, o}; opts: {num, total, score, picked, correct, locked, who, onPick}
+    question(q, o) {
+      $('#qNum').textContent = `${o.num}/${o.total}`; $('#qScore').textContent = o.score;
+      $('#qCat').textContent = Quiz.catName(q.c);
+      if ($('#qText').textContent !== q.q) { $('#qText').textContent = q.q; const c = $('.quiz-card'); c.classList.remove('pop'); void c.offsetWidth; }
+      const box = $('#qAnswers');
+      box.innerHTML = q.o.map((t, i) => {
+        let cls = '';
+        if (o.correct != null) cls = i === o.correct ? 'right' : (i === o.picked ? 'wrong' : 'dim');
+        else if (i === o.picked) cls = 'picked';
+        const who = o.who && o.who[i] ? `<span class="who">${o.who[i].map(esc).join('')}</span>` : '';
+        return `<button data-i="${i}" class="${cls}" ${o.locked ? 'disabled' : ''}><span class="k">${'ABCD'[i]}</span><span>${esc(t)}</span>${who}</button>`;
+      }).join('');
+      $$('button', box).forEach(b => b.onclick = () => o.onPick && o.onPick(+b.dataset.i));
+    },
+    mark(i) { $$('#qAnswers button').forEach((b, j) => { b.disabled = true; b.classList.toggle('picked', j === i); }); },
+    msg(text, kind = 'info') { const m = $('#qMsg'); m.textContent = text || ''; m.className = 'play-msg ' + kind; },
+    cats(selected, onPick) {
+      $('#qCats').innerHTML = Quiz.CATS.map(c => `<button data-c="${c.id}" class="${c.id === selected ? 'active' : ''}"><span>${c.icon}</span>${esc(c.name)}</button>`).join('');
+      $$('#qCats button').forEach(b => b.onclick = () => onPick(b.dataset.c));
+    },
+  };
+
+  /* ================= Đố vui: chơi đơn ================= */
+  const QuizSolo = {
+    s: null, cat: store.get('hp_qcat', 'mix'), token: 0, nextT: 0,
+    get secs() { return CFG.quizSeconds || 15; },
+    ready() {
+      this.stop(); this.s = null;
+      showView('quiz'); QuizUI.show('ready');
+      $('#qSeats').hidden = true; $('#quizChat').hidden = true; $('#leaveQuizRow').hidden = true;
+      const pickCat = c => { this.cat = c; store.set('hp_qcat', c); QuizUI.cats(c, pickCat); };
+      QuizUI.cats(this.cat, pickCat);
+      $('#qBest').textContent = Stats.best('quiz');
+      $('#qInfo').textContent = `${CFG.quizQuestions || 10} câu · ${this.secs} giây mỗi câu · đúng và nhanh thì nhiều điểm`;
+    },
+    stop() { this.token++; clearTimeout(this.nextT); QuizUI.stop(); },
+    async start() {
+      const tk = ++this.token;
+      $('#btnQuizStart').disabled = true;
+      try { await Quiz.load(loadDict); } catch { $('#btnQuizStart').disabled = false; return toast('Không tải được câu hỏi. Bạn đã chạy bằng web server chưa?', 5000); }
+      $('#btnQuizStart').disabled = false;
+      if (tk !== this.token) return;
+      const recent = store.get('hp_qrecent', []);
+      const qs = Quiz.make(this.cat, CFG.quizQuestions || 10, recent);
+      store.set('hp_qrecent', recent.concat(qs.map(q => q.q)).slice(-150));
+      this.s = { qs, i: 0, score: 0, right: 0 };
+      QuizUI.show('play'); $('#btnQuizQuit').hidden = false;
+      this.ask();
+      if (Fun.on()) QuizUI.msg(Fun.say('begin'), 'info');
+    },
+    ask() {
+      const s = this.s, q = s.qs[s.i], total = this.secs * 1000;
+      s.phase = 'q'; s.picked = null;
+      $('#btnQuizNext').hidden = true; QuizUI.msg('');
+      QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: null, correct: null, locked: false, onPick: i => this.answer(i) });
+      QuizUI.timer(total, total, true);
+      QuizUI.onTimeout = () => this.answer(null);
+    },
+    answer(i) {
+      const s = this.s; if (!s || s.phase !== 'q') return;
+      s.phase = 'r';
+      const left = QuizUI.deadline - Date.now(); QuizUI.stop();
+      const q = s.qs[s.i], ok = i === q.a, gain = Quiz.points(ok, left, this.secs * 1000);
+      s.score += gain; if (ok) s.right++;
+      QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: i, correct: q.a, locked: true });
+      if (ok) { Sfx.ok(); QuizUI.msg(`${Fun.pick('ok', 'Chính xác!')} +${gain} điểm` + (q.e ? ' · ' + q.e : ''), 'ok'); }
+      else { Sfx.bad(); QuizUI.msg((i == null ? Fun.pick('timeout', 'Hết giờ!') : Fun.pick('quizWrong', 'Sai rồi!')) + ' · Đáp án: ' + q.o[q.a] + (q.e ? ' · ' + q.e : ''), 'err'); }
+      $('#btnQuizNext').hidden = false;
+      $('#btnQuizNext').textContent = s.i + 1 < s.qs.length ? 'Câu tiếp →' : 'Xem kết quả';
+      const tk = this.token;
+      this.nextT = setTimeout(() => { if (tk === this.token) this.next(); }, q.e ? 4200 : 2800);
+    },
+    next() {
+      const s = this.s; if (!s || s.phase !== 'r') return;
+      clearTimeout(this.nextT);
+      s.i++;
+      if (s.i < s.qs.length) this.ask(); else this.finish();
+    },
+    finish() {
+      const s = this.s; s.phase = 'end'; this.stop();
+      const prev = Stats.best('quiz'), rec = s.score > prev;
+      Stats.record({ won: false, words: 0, lang: 'quiz', chain: s.score, online: false });
+      rec ? Sfx.win() : (s.right >= s.qs.length / 2 ? Sfx.ok() : Sfx.lose());
+      showResult({
+        art: rec ? '🏆' : s.right >= s.qs.length * .7 ? '🌟' : s.right >= s.qs.length / 2 ? '😊' : '💪',
+        title: s.right === s.qs.length ? Fun.pick('perfect', 'Hoàn hảo!') : rec ? Fun.pick('win', 'Kỷ lục mới!')
+          : (s.right < s.qs.length / 2 ? Fun.pick('lose', `Đúng ${s.right}/${s.qs.length} câu`) : Fun.pick('good', `Đúng ${s.right}/${s.qs.length} câu`)),
+        text: `Bạn được ${s.score} điểm (đúng ${s.right}/${s.qs.length} câu). Kỷ lục: ${Math.max(prev, s.score)} điểm.`,
+        again: () => this.start(), againLabel: 'Chơi lại', onClose: () => this.ready(),
+      });
+    },
+    quit() {
+      if (!this.s || this.s.phase === 'end') return this.ready();
+      if (confirm('Dừng lượt chơi này?')) this.ready();
     },
   };
 
@@ -521,11 +729,11 @@
       if (room) this.lobby.track(room); else this.lobby.untrack();
     },
     renderRooms() {
-      const list = this.rooms.filter(r => r.lang === App.lang && r.count < MAXP);
+      const list = this.rooms.filter(r => r.game === App.game.id && r.count < MAXP);
       $('#openRoomCount').textContent = list.length;
       $('#openRooms').innerHTML = list.length ? list.map(r => `
         <li class="room"><span class="av sm">${esc(r.avatar || '🐱')}</span>
-          <span class="info"><b>Phòng của ${esc(r.hostName)}</b><small>Mã ${esc(r.code)} · ${r.count}/${MAXP} người · ${r.turn}s/lượt</small></span>
+          <span class="info"><b>Phòng của ${esc(r.hostName)}</b><small>Mã ${esc(r.code)} · ${r.count}/${MAXP} người · ${r.cat ? esc(r.cat) + ' · ' + r.turn + 's/câu' : r.turn + 's/lượt'}</small></span>
           <button class="btn btn-green sm" data-join="${esc(r.code)}">Vào</button></li>`).join('')
         : '<li class="empty">Chưa có phòng nào. Tạo phòng đầu tiên nhé!</li>';
       $$('#openRooms [data-join]').forEach(b => b.onclick = () => Room.join(b.dataset.join));
@@ -576,8 +784,8 @@
       this.matched = false; this.since = Date.now();
       $('#quickIdle').hidden = true; $('#quickSearching').hidden = false;
       $('#radarAvatar').textContent = avatarOf(Auth.user);
-      const lang = App.lang;
-      this.ch = Auth.sb.channel('hp-queue-' + lang, { config: { broadcast: { self: false }, presence: { key: Auth.user.id } } });
+      $('#searchTitle').textContent = Fun.pick('searching', 'Đang tìm đối thủ');
+      this.ch = Auth.sb.channel('hp-queue-' + App.game.id, { config: { broadcast: { self: false }, presence: { key: Auth.user.id } } });
       this.ch
         .on('presence', { event: 'sync' }, () => { $('#queueCount').textContent = this.list().length; })
         .on('broadcast', { event: 'match' }, ({ payload }) => {
@@ -610,7 +818,7 @@
       if (this.matched) return;
       this.matched = true;
       this.leaveQueue();
-      Sfx.turn(); toast('Đã tìm thấy trận!');
+      Sfx.turn(); toast(Fun.pick('matchFound', 'Đã tìm thấy trận!'));
       Room.join(code, { quick: true, expected: ids });
     },
     leaveQueue() {
@@ -635,6 +843,7 @@
       if (!ONLINE) return toast('Cần cấu hình Supabase để chơi online (xem README).', 4000);
       code = String(code).replace(/\D/g, '').slice(0, 5);
       if (code.length !== 5) return toast('Mã phòng gồm 5 chữ số');
+      if (opts.create) while (Net.rooms.some(r => r.code === code)) code = this.newCode();   // tránh trùng mã phòng đang có
       if (this.current) this.current.leave(true);
       Solo.stop();
       setBusy('room');
@@ -650,6 +859,8 @@
       this.joinedAt = Date.now(); this.members = []; this.state = null; this.isHost = false;
       this.dict = null; this.tick = 0; this.recorded = null; this.closed = false; this.view = 'room';
       this.isPublic = !opts.quick;
+      // phòng tự tạo hoặc ghép nhanh: hợp lệ ngay; nhập mã: phải kiểm tra phòng có tồn tại không
+      this.verified = !!(opts.create || opts.quick);
     }
 
     async connect() {
@@ -658,22 +869,35 @@
         .on('presence', { event: 'sync' }, () => this.onPresence())
         .on('broadcast', { event: 'state' }, ({ payload }) => this.onState(payload))
         .on('broadcast', { event: 'submit' }, ({ payload }) => this.isHost && this.hostSubmit(payload.from, payload.word))
+        .on('broadcast', { event: 'qanswer' }, ({ payload }) => this.isHost && this.hostQuizAnswer(payload.from, payload.i))
         .on('broadcast', { event: 'quit' }, ({ payload }) => this.isHost && this.hostEliminate(payload.from, 'quit'))
-        .on('broadcast', { event: 'reject' }, ({ payload }) => { if (payload.to === this.me.id) { Sfx.bad(); Play.msg(payload.reason, 'err'); } })
+        .on('broadcast', { event: 'reject' }, ({ payload }) => { if (payload.to === this.me.id) { Sfx.bad(); Play.msg(Fun.err(payload.reason), 'err'); } })
         .on('broadcast', { event: 'hello' }, () => this.isHost && this.broadcast())
         .on('broadcast', { event: 'chat' }, ({ payload }) => this.addChat(payload.name, payload.text))
         .on('broadcast', { event: 'settings' }, ({ payload }) => this.isHost && this.hostSettings(payload));
 
-      history.replaceState(null, '', '#/phong/' + this.code);
       $('#roomCode').textContent = this.code;
-      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = '';
-      showView('room'); this.renderRoom();
+      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = ''; $('#quizChatLog').innerHTML = '';
+      if (this.verified) { history.replaceState(null, '', '#/phong/' + this.code); showView('room'); this.renderRoom(); }
+      else toast(`Đang tìm phòng ${this.code}...`, 4000);
+      const found = new Promise(res => { this._found = res; });
       await new Promise(resolve => {
         this.ch.subscribe(async st => {
-          if (st === 'SUBSCRIBED') { await this.ch.track({ ...this.me, joinedAt: this.joinedAt }); this.send('hello', {}); resolve(); }
+          if (st === 'SUBSCRIBED') { await this.ch.track(this.meta()); this.send('hello', {}); resolve(); }
           else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { toast('Mất kết nối, đang thử lại...'); resolve(); }
         });
       });
+      if (!this.verified) {
+        // chờ tối đa 4 giây xem trong phòng có ai (đã ở sẵn) không
+        const ok = await Promise.race([found, new Promise(r => setTimeout(() => r(false), 4000))]);
+        if (!ok || this.closed) {
+          if (!this.closed) {
+            this.leave(true); setBusy(null); setMode(App.mode);
+            toast(Fun.on() ? `Phòng ${this.code} không có thật nha ${Math.random() < .5 ? 'ní' : 'fen'} 👻 Kiểm tra lại mã nhé!` : `Không tìm thấy phòng ${this.code}. Kiểm tra lại mã nhé!`, 5000);
+          }
+          return;
+        }
+      }
       this.addChat(null, this.opts.quick ? 'Đã ghép trận! Ván sẽ bắt đầu ngay khi mọi người vào.' : `Bạn đã vào phòng ${this.code}`);
       if (this.opts.quick) {
         clearTimeout(this.autoT);
@@ -681,13 +905,24 @@
       }
     }
     send(event, payload) { this.ch && this.ch.send({ type: 'broadcast', event, payload }); }
+    meta() { return { ...this.me, joinedAt: this.joinedAt, v: this.verified }; }
+    // phòng đã được xác nhận là có thật: hiện phòng chờ và báo cho người khác biết mình hợp lệ
+    markVerified() {
+      if (this.verified) return;
+      this.verified = true;
+      history.replaceState(null, '', '#/phong/' + this.code);
+      if (this.view === 'room') { showView('room'); this.renderRoom(); }
+      this.ch.track(this.meta());
+      toast(`Đã vào phòng ${this.code} 🎉`, 1800);
+      if (this._found) this._found(true);
+    }
 
     leave(silent) {
       if (this.closed) return; this.closed = true;
       clearInterval(this.tick); clearTimeout(this.autoT);
       if (this.isHost) Net.announce(null);
       try { this.ch.untrack(); Auth.sb.removeChannel(this.ch); } catch { /* bỏ qua */ }
-      Play.stopTimer(); Play.onTimeout = null;
+      Play.stopTimer(); Play.onTimeout = null; QuizUI.stop();
       Room.current = null;
       history.replaceState(null, '', location.pathname + location.search);
       if (!silent) { setBusy(null); setMode(this.opts.quick ? 'quick' : 'friends'); }
@@ -697,6 +932,12 @@
       const raw = this.ch.presenceState(), list = [];
       for (const k in raw) { const m = raw[k][0]; if (m) list.push(m); }
       list.sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
+      // chưa xác nhận: phòng chỉ có thật khi có người hợp lệ (người tạo phòng / người đã ở trong phòng)
+      if (!this.verified) {
+        if (list.some(m => m.id !== this.me.id && m.v)) this.markVerified(); else return;
+      }
+      // chỉ tính người đã hợp lệ (người đang dò mã sai không được làm chủ phòng)
+      for (let i = list.length - 1; i >= 0; i--) if (!list[i].v && list[i].id !== this.me.id) list.splice(i, 1);
       const before = new Set(this.members.map(m => m.id)), now = new Set(list.map(m => m.id));
       list.forEach(m => { if (this.members.length && !before.has(m.id) && m.id !== this.me.id) this.addChat(null, `${m.name} đã vào phòng`); });
       this.members.forEach(m => { if (!now.has(m.id)) this.addChat(null, `${m.name} đã rời phòng`); });
@@ -710,9 +951,12 @@
     }
 
     async hostSync(becameHost) {
-      let s = this.state || E.createGame({ lang: App.lang, turnSeconds: CFG.defaultTurnSeconds || 20, players: [] });
+      let s = this.state || this.newWaiting();
       const ids = new Set(this.members.map(m => m.id));
-      if (s.status === 'playing') {
+      if (s.status === 'playing' && s.kind === 'quiz') {
+        if (becameHost) { await this.quizTakeover(); return; }
+        else if (s.phase === 'q') { this.setState(s); return this.quizMaybeReveal(); }
+      } else if (s.status === 'playing') {
         if (becameHost) { s = { ...s, deadline: Date.now() + s.turnMs }; await this.ensureDict(s.lang); this.startTick(); }
         for (const p of s.players) if (p.alive && !ids.has(p.id)) s = E.eliminate(s, p.id, Date.now(), 'left');
       } else if (s.status === 'waiting') {
@@ -720,6 +964,10 @@
       }
       this.setState(s);
       this.autoStartCheck(false);
+    }
+    newWaiting() {
+      if (App.kind === 'quiz') return { id: 'w', game: App.game.id, kind: 'quiz', cat: store.get('hp_qcat', 'mix'), turnMs: (CFG.quizSeconds || 15) * 1000, status: 'waiting', players: [], deadline: 0 };
+      return { ...E.createGame({ lang: App.lang, turnSeconds: CFG.defaultTurnSeconds || 20, players: [] }), game: App.game.id, kind: 'chain' };
     }
     autoStartCheck(timeoutHit) {
       if (!this.opts.quick || !this.isHost || !this.state || this.state.status !== 'waiting' || this.startedOnce) return;
@@ -732,7 +980,7 @@
       if (!this.isHost) return;
       const s = this.state;
       if (this.isPublic && s && s.status === 'waiting' && this.members.length < MAXP) {
-        Net.announce({ code: this.code, lang: s.lang, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
+        Net.announce({ code: this.code, game: s.game, cat: s.kind === 'quiz' ? Quiz.catName(s.cat) : null, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
       } else Net.announce(null);
     }
 
@@ -740,6 +988,7 @@
       if (!this.state || this.state.status === 'playing') return;
       const s = { ...this.state };
       if (p.turnSeconds) s.turnMs = Math.min(60, Math.max(5, +p.turnSeconds)) * 1000;
+      if (p.cat && Quiz.CATS.some(c => c.id === p.cat)) s.cat = p.cat;
       if (typeof p.isPublic === 'boolean') this.isPublic = p.isPublic;
       this.setState(s);
     }
@@ -747,21 +996,25 @@
       if (this.members.length < 2) return toast('Cần ít nhất 2 người');
       $('#btnStartRoom').disabled = true;
       const base = this.state;
+      if (base.kind === 'quiz') return this.quizStart();
       try { await this.ensureDict(base.lang); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được từ điển'); }
       const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar }));
-      let s = E.createGame({ lang: base.lang, turnSeconds: base.turnMs / 1000, players });
+      let s = { ...E.createGame({ lang: base.lang, turnSeconds: base.turnMs / 1000, players }), game: base.game, kind: 'chain' };
       s.players.forEach((p, i) => { p.avatar = players[i].avatar; });
       s = E.startGame(s, this.dict, Date.now());
       this.setState(s); this.startTick();
     }
     hostBackToRoom() {
-      this.setState({ ...this.state, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [] });
+      const b = this.state;
+      this.setState(b.kind === 'quiz' ? { id: 'w', game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
+        : { ...b, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [] });
       this.hostSync(false);
     }
     startTick() {
       clearInterval(this.tick);
       this.tick = setInterval(() => {
         if (!this.isHost || !this.state) return;
+        if (this.state.kind === 'quiz') return this.quizTick();
         const n = E.tick(this.state, Date.now()); if (n) this.setState(n);
       }, 200);
     }
@@ -770,12 +1023,73 @@
       await this.ensureDict(this.state.lang);
       const r = E.validateMove(this.state, this.dict, from, word);
       if (!r.ok) {
-        if (from === this.me.id) { Sfx.bad(); Play.msg(r.reason, 'err'); } else this.send('reject', { to: from, reason: r.reason });
+        if (from === this.me.id) { Sfx.bad(); Play.msg(Fun.err(r.reason), 'err'); } else this.send('reject', { to: from, reason: r.reason });
         return;
       }
       this.setState(E.applyMove(this.state, from, r.word, Date.now()));
     }
     hostEliminate(id, why) { if (this.state && this.state.status === 'playing') this.setState(E.eliminate(this.state, id, Date.now(), why)); }
+
+    /* ----- Đố vui online: cả phòng trả lời cùng một câu, đúng + nhanh thì nhiều điểm ----- */
+    async quizStart() {
+      try { await Quiz.load(loadDict); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được câu hỏi'); }
+      const b = this.state;
+      this.qs = Quiz.make(b.cat, CFG.quizQuestions || 10);
+      const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: 0, alive: true }));
+      this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs,
+        status: 'playing', players, total: this.qs.length, round: -1, phase: 'r', deadline: 0, winner: null });
+      this.quizAsk(0); this.startTick();
+    }
+    quizAsk(r) {
+      const q = this.qs[r];
+      this.qAnswers = {};
+      this.setState({ ...this.state, round: r, phase: 'q', q: { c: q.c, q: q.q, o: q.o }, ans: null, e: '', answered: [], picks: {}, deadline: Date.now() + this.state.turnMs });
+    }
+    hostQuizAnswer(from, i) {
+      const s = this.state;
+      if (!s || s.kind !== 'quiz' || s.phase !== 'q' || this.qAnswers[from] || !s.players.some(p => p.id === from)) return;
+      this.qAnswers[from] = { i, left: s.deadline - Date.now() };
+      this.setState({ ...s, answered: [...s.answered, from] });
+      this.quizMaybeReveal();
+    }
+    quizMaybeReveal() {
+      const s = this.state, present = new Set(this.members.map(m => m.id));
+      const waiting = s.players.filter(p => present.has(p.id) && !s.answered.includes(p.id));
+      if (!waiting.length) this.quizReveal();
+    }
+    quizReveal() {
+      const s = this.state, q = this.qs[s.round], picks = {};
+      const players = s.players.map(p => {
+        const a = this.qAnswers[p.id], ok = !!a && a.i === q.a;
+        const gain = ok ? Quiz.points(true, a.left, s.turnMs) : 0;
+        picks[p.id] = { i: a ? a.i : null, gain };
+        return { ...p, score: p.score + gain };
+      });
+      this.setState({ ...s, players, phase: 'r', ans: q.a, e: q.e, picks, deadline: Date.now() + 4200 });
+    }
+    quizTick() {
+      const s = this.state; if (s.status !== 'playing' || Date.now() < s.deadline) return;
+      if (s.phase === 'q') return this.quizReveal();
+      if (s.round + 1 < s.total) return this.quizAsk(s.round + 1);
+      const top = s.players.slice().sort((a, b) => b.score - a.score)[0];
+      this.setState({ ...s, status: 'ended', phase: 'end', deadline: 0, winner: top && top.score > 0 ? top.id : null });
+    }
+    async quizTakeover() {
+      // chủ phòng cũ thoát giữa chừng: tạo tiếp các câu còn lại
+      await Quiz.load(loadDict);
+      const s = this.state;
+      this.qs = this.qs || [];
+      const fresh = Quiz.make(s.cat, s.total);
+      for (let i = 0; i < s.total; i++) if (!this.qs[i] || i >= s.round) this.qs[i] = fresh[i];
+      this.startTick();
+      if (s.phase === 'q') this.quizAsk(s.round);
+    }
+    quizAnswer(i) {
+      const s = this.state; if (!s || s.phase !== 'q' || this.myPickRound === s.round) return;
+      this.myPickRound = s.round; this.myPick = i;
+      QuizUI.mark(i);
+      if (this.isHost) this.hostQuizAnswer(this.me.id, i); else this.send('qanswer', { from: this.me.id, i });
+    }
 
     setState(s) { this.state = s; this.broadcast(); this.onState({ state: s, remaining: s.deadline - Date.now() }, true); this.announce(); }
     broadcast() { if (this.state) this.send('state', { state: this.state, remaining: this.state.deadline - Date.now() }); }
@@ -783,10 +1097,20 @@
     onState({ state, remaining }, fromSelf = false) {
       if (this.closed || (!fromSelf && this.isHost)) return;
       const prev = this.state; this.state = state;
-      if (state.lang !== App.lang) setGame(GAMES.find(g => g.lang === state.lang).id, true);
+      if (state.game && state.game !== App.game.id) setGame(state.game, true);
       if (state.status === 'waiting') {
-        if (this.view !== 'room') { this.view = 'room'; closeModal('#dlgResult'); showView('room'); Play.stopTimer(); }
+        if (this.view !== 'room') { this.view = 'room'; closeModal('#dlgResult'); showView('room'); Play.stopTimer(); QuizUI.stop(); }
         this.renderRoom(); return;
+      }
+      if (state.kind === 'quiz') {
+        if (this.view !== 'quiz') {
+          this.view = 'quiz'; showView('quiz'); QuizUI.show('play');
+          $('#quizChat').hidden = false; $('#leaveQuizRow').hidden = false; $('#btnQuizNext').hidden = true; $('#btnQuizQuit').hidden = true;
+          $('#quizChatLog').innerHTML = $('#roomChatLog').innerHTML;
+        }
+        this.renderQuiz(prev, remaining);
+        if (state.status === 'ended' && this.recorded !== state.id) this.finishQuiz();
+        return;
       }
       this.ensureDict(state.lang).catch(() => {});
       if (this.view !== 'play') {
@@ -800,6 +1124,57 @@
       if (state.status === 'ended' && this.recorded !== state.id) this.finish();
     }
 
+    renderQuiz(prev, remaining) {
+      const s = this.state, me = this.me.id;
+      const meP = s.players.find(p => p.id === me);
+      const newRound = !prev || prev.round !== s.round || prev.kind !== 'quiz';
+      if (newRound) { this.myPick = null; this.myPickRound = -1; QuizUI.msg(s.round === 0 && Fun.on() ? Fun.say('begin') : '', 'info'); }
+      // ghế ngồi: điểm + đã trả lời chưa
+      $('#qSeats').hidden = false;
+      $('#qSeats').innerHTML = Array.from({ length: MAXP }, (_, i) => {
+        const p = s.players[i];
+        if (!p) return '<li class="empty"><span class="av sm">·</span><span class="nm">Trống</span></li>';
+        const done = s.phase === 'q' && s.answered && s.answered.includes(p.id);
+        const pk = s.phase === 'r' && s.picks && s.picks[p.id];
+        const mark = done ? '<span class="ok">✓</span>' : pk ? `<span class="ok">${pk.gain ? '✅' : '❌'}</span>` : '';
+        return `<li class="${p.id === me ? 'me' : ''}">${mark}<span class="av sm">${esc(avatarOf(p))}</span><span class="nm">${esc(p.name)}</span><span class="sc">${p.score} điểm${pk && pk.gain ? ' (+' + pk.gain + ')' : ''}</span></li>`;
+      }).join('');
+      if (!s.q) return;
+      const who = {};
+      if (s.phase === 'r' && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avatarOf(p)); }
+      QuizUI.question(s.q, { num: s.round + 1, total: s.total, score: meP ? meP.score : 0,
+        picked: this.myPickRound === s.round ? this.myPick : (s.picks && s.picks[me] ? s.picks[me].i : null),
+        correct: s.phase === 'r' ? s.ans : null, locked: s.phase !== 'q' || !meP || this.myPickRound === s.round, who,
+        onPick: i => this.quizAnswer(i) });
+      if (s.phase === 'q') QuizUI.timer(Math.max(0, remaining), s.turnMs, true);
+      else QuizUI.timer(0, s.turnMs, false);
+      if (s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound)) {
+        const pk = s.picks && s.picks[me];
+        if (pk && pk.gain) { Sfx.ok(); QuizUI.msg(`${Fun.pick('ok', 'Chính xác!')} +${pk.gain} điểm`, 'ok'); }
+        else if (meP) { Sfx.bad(); QuizUI.msg((pk && pk.i != null ? Fun.pick('quizWrong', 'Sai rồi!') : Fun.pick('timeout', 'Hết giờ!')) + ' · Đáp án: ' + s.q.o[s.ans] + (s.e ? ' · ' + s.e : ''), 'err'); }
+        else QuizUI.msg('Đáp án: ' + s.q.o[s.ans], 'info');
+      } else if (s.phase === 'q' && this.myPickRound === s.round && newRoundPick(this, s)) QuizUI.msg(Fun.pick('waiting', 'Đã chọn, chờ mọi người...'), 'info');
+      else if (s.phase === 'q' && !meP) QuizUI.msg('Bạn đang xem, sẽ chơi từ ván sau', 'info');
+    }
+    finishQuiz() {
+      const s = this.state; this.recorded = s.id; QuizUI.stop();
+      const rank = s.players.slice().sort((a, b) => b.score - a.score);
+      const meP = s.players.find(p => p.id === this.me.id);
+      const won = s.winner === this.me.id;
+      if (meP) Stats.record({ won, words: 0, lang: 'quiz', chain: meP.score, online: true });
+      won ? Sfx.win() : Sfx.lose();
+      const quick = this.opts.quick;
+      showResult({
+        art: won ? '🏆' : '🎉', title: won ? Fun.pick('win', 'Bạn đứng đầu!') : (rank[0] ? `${rank[0].name} đứng đầu!` : 'Hết trận'),
+        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + rank.map((p, i) => `${i + 1}. ${p.name}: ${p.score}`).join(' · ') + (!quick && !this.isHost ? ' — Chờ chủ phòng mở ván mới nhé.' : ''),
+        again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); }
+          : (this.isHost ? () => this.hostBackToRoom() : null),
+        againLabel: quick ? 'Tìm trận mới' : 'Về phòng chờ',
+        closeLabel: quick ? 'Về sảnh' : 'Đóng',
+        onClose: quick ? () => this.leave() : null,
+      });
+    }
+
     renderPlay(prev, remaining) {
       const s = this.state, me = this.me.id, cur = E.currentPlayer(s);
       const meP = s.players.find(p => p.id === me);
@@ -809,7 +1184,8 @@
       const last = s.chain[s.chain.length - 1];
       const byName = last && last.by ? (s.players.find(p => p.id === last.by) || {}).name : null;
       let label = s.status !== 'playing' ? 'Ván đã kết thúc'
-        : myTurn ? 'Tới lượt bạn! Nối tiếp từ' : `Lượt của ${cur.name}`;
+        : myTurn ? (this._turnLabelKey === s.chain.length + ':' + s.turn ? this._turnLabel : (this._turnLabelKey = s.chain.length + ':' + s.turn, this._turnLabel = Fun.pick('myTurn', 'Tới lượt bạn!') + ' Nối tiếp từ'))
+        : (this._turnLabelKey === s.chain.length + ':' + s.turn ? this._turnLabel : (this._turnLabelKey = s.chain.length + ':' + s.turn, this._turnLabel = Fun.on() ? Fun.say('otherTurn', { who: cur.name }) : `Lượt của ${cur.name}`));
       if (s.status === 'playing' && meP && !meP.alive) label += ' · bạn đã bị loại';
       if (!meP) label += ' · bạn đang xem';
       Play.word(s.currentWord, s.lang, label, { sub: byName ? `${byName} vừa nối` : 'Từ mở đầu' });
@@ -819,7 +1195,7 @@
       const chainChanged = !prev || !prev.chain || prev.chain.length !== s.chain.length;
       if (chainChanged) {
         Play.clearInput();
-        if (last && last.by === me) { Sfx.ok(); Play.msg('✓ ' + last.word, 'ok'); } else if (prev && prev.status === 'playing') Play.msg('');
+        if (last && last.by === me) { Sfx.ok(); Play.msg(Fun.ok(last.word), 'ok'); } else if (prev && prev.status === 'playing') Play.msg('');
       }
       Play.input(!!myTurn, E.tailOf(s.lang, s.currentWord), chainChanged || (prev && E.currentPlayer(prev)?.id !== me));
       if (myTurn && prev && (E.currentPlayer(prev)?.id !== me || chainChanged)) Sfx.turn();
@@ -828,7 +1204,7 @@
       if (ev && ev.t === 'out' && prev && JSON.stringify(prev.log?.[0]) !== JSON.stringify(ev)) {
         const p = s.players.find(x => x.id === ev.by);
         const why = { timeout: 'hết giờ', quit: 'chịu thua', left: 'rời phòng' }[ev.why] || '';
-        if (p) { toast(`${p.id === me ? 'Bạn' : p.name} bị loại (${why})`); if (p.id === me) Sfx.lose(); }
+        if (p) { toast(Fun.on() ? Fun.say('out', { who: p.id === me ? 'Bạn' : p.name }) + ` (${why})` : `${p.id === me ? 'Bạn' : p.name} bị loại (${why})`); if (p.id === me) Sfx.lose(); }
       }
     }
 
@@ -841,8 +1217,8 @@
       won ? Sfx.win() : Sfx.lose();
       const quick = this.opts.quick;
       showResult({
-        art: won ? '🏆' : '💗', title: won ? 'Bạn thắng!' : (w ? `${w.name} thắng!` : 'Hết ván'),
-        text: `Chuỗi dài ${s.chain.length - 1} từ.` + (meP ? ` Bạn nối được ${meP.score} từ.` : '') +
+        art: won ? '🏆' : '💗', title: won ? Fun.pick('win', 'Bạn thắng!') : (w ? `${w.name} thắng!` : 'Hết ván'),
+        text: (!won && Fun.on() && meP ? Fun.say('lose') + ' ' : '') + `Chuỗi dài ${s.chain.length - 1} từ.` + (meP ? ` Bạn nối được ${meP.score} từ.` : '') +
           (!quick && !this.isHost ? ' Chờ chủ phòng mở ván mới nhé.' : ''),
         again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); }
           : (this.isHost ? () => this.hostBackToRoom() : null),
@@ -859,7 +1235,7 @@
       let word = Play.compose(s.lang, s.currentWord, raw);
       if (this.dict && this.dict.lang === s.lang) {
         const r = E.validateMove(s, this.dict, this.me.id, word);
-        if (!r.ok) { Sfx.bad(); return Play.msg(r.reason, 'err'); }
+        if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err'); }
         word = r.word;
       }
       Play.msg('Đang gửi...', 'info');
@@ -878,6 +1254,9 @@
           : '<li class="empty"><span class="av">+</span><span class="nm">Đang chờ...</span></li>');
       }
       $('#roomSlots').innerHTML = cells.join('');
+      const quiz = s && s.kind === 'quiz';
+      $('#roomCatRow').hidden = !quiz; $('#roomTimeLabel').textContent = quiz ? 'Thời gian mỗi câu' : 'Thời gian mỗi lượt';
+      if (quiz) { $('#roomCat').value = s.cat; $('#roomCat').disabled = !this.isHost; }
       $('#roomTime').classList.toggle('readonly', !this.isHost);
       $$('#roomTime button').forEach(b => b.classList.toggle('active', +b.dataset.s === turnS));
       $('#roomPublic').checked = this.isPublic; $('#roomPublic').disabled = !this.isHost;
@@ -894,13 +1273,16 @@
     }
     addChat(name, text) {
       const html = name ? `<div><b>${esc(name)}</b>${esc(text)}</div>` : `<div class="sys">${esc(text)}</div>`;
-      for (const id of ['#roomChatLog', '#matchChatLog']) {
+      for (const id of ['#roomChatLog', '#matchChatLog', '#quizChatLog']) {
         const log = $(id); log.insertAdjacentHTML('beforeend', html);
         while (log.children.length > 80) log.firstChild.remove();
         log.scrollTop = log.scrollHeight;
       }
     }
   }
+  // chỉ đổi câu "chờ mọi người" một lần mỗi câu hỏi (tránh nhảy chữ liên tục)
+  function newRoundPick(room, s) { if (room._waitMsgRound === s.round) return false; room._waitMsgRound = s.round; return true; }
+
   /* ================= Bảng xếp hạng ================= */
   async function openLeaderboard(kind = 'wins') {
     openModal('#dlgLeaderboard');
@@ -912,8 +1294,8 @@
       const { data, error } = await Auth.sb.rpc('get_leaderboard', { p_kind: kind });
       if (error) throw error;
       const rows = data || [];
-      const val = r => kind === 'wins' ? r.wins : kind === 'vi' ? r.best_chain_vi : r.best_chain_en;
-      const icon = kind === 'wins' ? '🏆' : '🔗';
+      const val = r => kind === 'wins' ? r.wins : kind === 'vi' ? r.best_chain_vi : kind === 'quiz' ? r.best_quiz : r.best_chain_en;
+      const icon = kind === 'wins' ? '🏆' : kind === 'quiz' ? '⭐' : '🔗';
       const top = [rows[1], rows[0], rows[2]];
       pod.innerHTML = rows.length ? top.map((r, i) => {
         const place = [2, 1, 3][i];
@@ -946,11 +1328,21 @@
     $('#profileStats').innerHTML = [
       ['Trận online', s.games], ['Thắng', s.wins], ['Từ đã nối', s.words],
       ['Chuỗi Việt', Math.max(s.best_chain_vi, Stats.best('vi'))], ['Chuỗi Anh', Math.max(s.best_chain_en, Stats.best('en'))],
+      ['Đố vui', Math.max(s.best_quiz || 0, Stats.best('quiz'))],
       ['Tỉ lệ thắng', s.games ? Math.round(s.wins / s.games * 100) + '%' : '–'],
     ].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   }
 
   function helpHtml() {
+    if (App.kind === 'quiz') return `<h3>Đố vui</h3>
+      <p>Trả lời câu hỏi trắc nghiệm 4 đáp án. Mỗi ván ${CFG.quizQuestions || 10} câu.</p>
+      <p class="eg">Đúng: +100 điểm, cộng thêm tối đa 100 điểm nếu trả lời nhanh</p>
+      <ul><li>Chủ đề: Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí, Từ vựng Anh, Toán nhanh, hoặc Tổng hợp.</li>
+      <li>Câu Từ vựng Anh lấy từ cùng bộ từ điển Anh–Việt của game nối từ.</li></ul>
+      <h3>Chế độ chơi</h3><ul>
+      <li><b>Chơi đơn:</b> chọn chủ đề, phá kỷ lục điểm của chính bạn.</li>
+      <li><b>Ghép nhanh:</b> ghép 2–${MAXP} người, cùng trả lời một câu hỏi.</li>
+      <li><b>Chơi với bạn bè:</b> chủ phòng chọn chủ đề và thời gian mỗi câu. Ai nhiều điểm nhất sau ${CFG.quizQuestions || 10} câu thì thắng.</li></ul>`;
     const vi = App.lang === 'vi';
     return (vi ? `<h3>Nối từ Tiếng Việt</h3>
       <p>Nhập một <b>từ ghép 2 tiếng</b> bắt đầu bằng tiếng cuối của từ trước.</p>
@@ -1044,6 +1436,7 @@
     $('#setVolume').oninput = e => { Settings.v.volume = +e.target.value; Settings.save(); };
     $('#setVolume').onchange = () => Sfx.ok();
     $('#setSpeak').onchange = e => { Settings.v.speak = e.target.checked; Settings.save(); };
+    $('#setFun').onchange = e => { Settings.v.fun = e.target.checked; Settings.save(); };
     $('#btnMute').onclick = () => { Settings.v.sound = !Settings.v.sound; Settings.save(); };
 
     // Khung game
@@ -1070,12 +1463,25 @@
       r.leave();
     };
 
+    // Đố vui
+    $('#btnQuizStart').onclick = () => QuizSolo.start();
+    $('#btnQuizNext').onclick = () => QuizSolo.next();
+    $('#btnQuizQuit').onclick = () => QuizSolo.quit();
+    $('#btnLeaveQuiz').onclick = () => { const r = Room.current; if (r && confirm('Rời trận đố vui?')) r.leave(); };
+    $('#roomCat').innerHTML = Quiz.CATS.map(c => `<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
+    $('#roomCat').onchange = e => { const r = Room.current; if (r && r.isHost) { store.set('hp_qcat', e.target.value); r.hostSettings({ cat: e.target.value }); } };
+    document.addEventListener('keydown', e => {
+      if (!$('#view-quiz').hidden && /^[1-4]$/.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        const b = $$('#qAnswers button')[+e.key - 1]; if (b && !b.disabled) b.click();
+      }
+    });
+
     // Ghép nhanh
     $('#btnFindMatch').onclick = () => Quick.find();
     $('#btnCancelMatch').onclick = () => Quick.cancel();
 
     // Bạn bè / phòng
-    $('#btnCreateRoom').onclick = () => Room.join(Room.newCode());
+    $('#btnCreateRoom').onclick = () => Room.join(Room.newCode(), { create: true });
     $('#joinForm').onsubmit = e => { e.preventDefault(); Room.join($('#joinCode').value); $('#joinCode').value = ''; };
     const times = CFG.turnSecondsOptions || [10, 15, 20, 30];
     $('#roomTime').innerHTML = times.map(t => `<button data-s="${t}">${t}s</button>`).join('');
@@ -1139,6 +1545,6 @@
     if (Auth.user) afterLogin(); else openModal('#dlgWelcome');
   }
 
-  window.__hp = { App, Auth, Solo, Room, Quick, Net, Play, loadDict, setGame, setMode };
+  window.__hp = { App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();

@@ -1,8 +1,9 @@
 # Tieu Cuu – Web nhiều game, bắt đầu với Nối từ
 
-Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 2 game:
+Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 3 game:
 
 - **Nối từ Tiếng Việt**: dùng từ ghép 2 tiếng. Ví dụ học sinh → sinh viên.
+- **Đố vui**: trắc nghiệm 4 đáp án, 10 câu mỗi ván. Trả lời đúng và nhanh thì được nhiều điểm. Có 10 chủ đề (xem mục Đố vui bên dưới).
 - **Nối từ Tiếng Anh**: dùng từ có nghĩa, kèm **phiên âm và nghĩa tiếng Việt**, có loa để nghe đọc. Các từ vô nghĩa (ya, po, pu…) không được chấp nhận.
 
 Mỗi game có 3 chế độ:
@@ -79,7 +80,7 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 
 ## 5. Từ điển & cách lọc "từ có nghĩa"
 
-- **Tiếng Anh**: khoảng 20.600 từ, kể cả các từ ngắn có nghĩa như go, do, up, mỗi từ có phiên âm và nghĩa tiếng Việt.
+- **Tiếng Anh**: khoảng 20.600 từ, mỗi từ có phiên âm và nghĩa tiếng Việt.
   - Đã loại từ viết tắt, tiền tố, hậu tố và từ dưới 3 chữ cái.
   - Chấp nhận dạng số nhiều và dạng chia của động từ (cats, cities, played, running), nhưng chỉ khi từ gốc có trong từ điển. Nghĩa hiển thị khi đó là nghĩa của từ gốc.
   - Khi chơi đơn, máy chỉ dùng khoảng 8.500 từ thông dụng.
@@ -90,7 +91,19 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 - Tiếng Việt: [Hồ Ngọc Đức](https://github.com/duyet/vietnamese-wordlist) (GPL) và [undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary) (GPL-3.0).
 - Danh sách từ thông dụng cho máy được lọc bằng thư viện [wordfreq](https://github.com/rspeer/wordfreq).
 
-## 6. Lưu ý
+## 6. Đố vui
+
+- **Câu hỏi soạn sẵn** (`quiz.json`): khoảng 230 câu, chia theo chủ đề Việt Nam, Khoa học, Thế giới, Thiên nhiên, Ca dao – thành ngữ, Đố mẹo, Thể thao – giải trí. Chỉ dùng những kiến thức ổn định, đã được kiểm chứng. Các câu có đáp án dễ gây tranh cãi hoặc dễ thay đổi theo thời gian (chẳng hạn số tỉnh thành sau sáp nhập) đều không đưa vào.
+- **Câu hỏi tự sinh**:
+  - *Từ vựng Anh*: lấy từ từ điển Anh–Việt của game nối từ, nên có rất nhiều câu không lặp lại.
+  - *Toán nhanh*: gồm cộng, trừ, nhân, chia, phần trăm, bình phương.
+- **Thêm câu hỏi**: mở `quiz.json` rồi thêm một dòng theo mẫu
+  `["vn","Câu hỏi?","Đáp án đúng","Sai 1","Sai 2","Sai 3","Giải thích (không bắt buộc)"]`.
+  Mã chủ đề: `vn`, `sci`, `world`, `nature`, `idiom`, `riddle`, `fun`.
+- **Chơi online**: cả phòng cùng trả lời một câu. Trả lời đúng được 100 điểm, cộng thêm tối đa 100 điểm tùy tốc độ. Sau 10 câu, ai nhiều điểm nhất thì thắng. Chủ phòng chọn chủ đề và thời gian cho mỗi câu.
+- **Cập nhật cơ sở dữ liệu**: nếu đã chạy `schema.sql` trước đây, bạn cần chạy lại để có cột điểm đố vui và tab bảng xếp hạng Đố vui.
+
+## 7. Lưu ý
 
 - **Gói miễn phí Supabase**: cho tối đa 200 người online cùng lúc. Project để không khoảng 1 tuần sẽ tạm dừng, khi đó bấm *Restore* để chạy lại.
 - **Kiểm tra từ khi chơi online**: máy của chủ phòng là máy kiểm tra từ. Chơi với bạn bè thì không sao. Nếu làm game công khai có thưởng, nên chuyển phần kiểm tra lên server (Supabase Edge Functions).

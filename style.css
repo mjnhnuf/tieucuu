@@ -18,6 +18,7 @@
   --radius: 22px;
   --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
+body[data-game="quiz"] { --accent: #ff7a59; --accent-d: #d9502f; --accent-soft: #ffeae3; --accent-line: #ffb59f; }
 body[data-game="en"] { --accent: #9b6bff; --accent-d: #6c3fe0; --accent-soft: #efe8ff; --accent-line: #c4a8ff; }
 
 body.dark {
@@ -26,6 +27,7 @@ body.dark {
   --accent-soft: #3d2040;
 }
 body.dark[data-game="en"] { --accent-soft: #302550; }
+body.dark[data-game="quiz"] { --accent-soft: #3d2420; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -218,6 +220,40 @@ body.dark .wc-word .tail { color: var(--accent); }
 .chips li.mine { border-color: var(--accent-line); background: var(--accent-soft); }
 .chips li small { color: var(--muted); margin-left: 4px; font-weight: 700; }
 
+/* ================= Đố vui ================= */
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.cat-grid button {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 18px; text-align: left;
+  border: 2px solid var(--line); background: var(--soft); font-weight: 900; box-shadow: 0 4px 0 var(--line);
+}
+.cat-grid button span { font-size: 24px; }
+.cat-grid button.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 4px 0 var(--accent-line); }
+.cat-grid button:disabled { opacity: .55; cursor: default; }
+.quiz-card { padding: 26px 22px 24px; }
+.q-text { font-size: clamp(20px, 3.6vw, 28px); font-weight: 900; line-height: 1.35; margin: 4px 10px 0; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.answers button {
+  --b: var(--card); --bd: var(--line-strong);
+  display: flex; align-items: center; gap: 12px; text-align: left; min-height: 64px; padding: 12px 14px;
+  border: 2px solid var(--line-strong); border-radius: 18px; background: var(--b); box-shadow: 0 4px 0 var(--bd);
+  font-weight: 800; font-size: 17px; transition: transform .08s, box-shadow .08s, background .2s;
+}
+.answers button:not(:disabled):hover { border-color: var(--accent); }
+.answers button:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--bd); }
+.answers button .k { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; font-weight: 900; }
+.answers button:nth-child(1) .k { background: #ff5c9a; }
+.answers button:nth-child(2) .k { background: #9b6bff; }
+.answers button:nth-child(3) .k { background: #ffb020; }
+.answers button:nth-child(4) .k { background: #2ec4a6; }
+.answers button:disabled { cursor: default; }
+.answers button.picked { border-color: var(--ink); }
+.answers button.right { --b: #dff7e8; --bd: var(--green-d); border-color: var(--green-d); color: #0d3b20; }
+.answers button.wrong { --b: #ffe1e4; --bd: var(--red); border-color: var(--red); color: #7a1020; }
+.answers button.dim { opacity: .5; }
+.answers .who { margin-left: auto; font-size: 18px; letter-spacing: -2px; }
+.select { border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; background: var(--card); font-weight: 800; }
+.seats li .ok { position: absolute; top: 6px; left: 8px; font-size: 14px; }
+
 /* ================= Ghép nhanh ================= */
 .quick-box { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 18px 6px 8px; }
 .quick-box h3 { margin: 6px 0 0; font-size: 22px; font-weight: 900; }
@@ -405,6 +441,8 @@ body.dark .cmsg .who { color: var(--accent); }
   .tabs3 button { font-size: 13px; padding: 10px 2px; }
   .stats-row { gap: 20px; }
   .seats, .slots { grid-template-columns: repeat(2, 1fr); }
+  .answers { grid-template-columns: 1fr; gap: 10px; }
+  .answers button { min-height: 54px; font-size: 16px; }
   .answer .prefix { font-size: 17px; padding: 6px 9px; }
   .answer input { font-size: 18px; }
   .btn-send { padding: 10px 16px; }

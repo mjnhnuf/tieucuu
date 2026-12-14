@@ -14,9 +14,11 @@ create table if not exists public.profiles (
   words         int  not null default 0,   -- tổng số từ đã nối
   best_chain_vi int  not null default 0,   -- kỷ lục chơi đơn tiếng Việt
   best_chain_en int  not null default 0,   -- kỷ lục chơi đơn tiếng Anh
+  best_quiz     int  not null default 0,   -- điểm đố vui cao nhất
   created_at    timestamptz not null default now()
 );
 alter table public.profiles add column if not exists avatar text not null default '🐱';
+alter table public.profiles add column if not exists best_quiz int not null default 0;
 
 alter table public.profiles enable row level security;
 drop policy if exists "Ai cũng xem được hồ sơ" on public.profiles;
@@ -61,31 +63,33 @@ declare uid uuid := auth.uid();
 begin
   if uid is null then return; end if;
   p_words := greatest(0, least(coalesce(p_words, 0), 300));
-  p_chain := greatest(0, least(coalesce(p_chain, 0), 600));
+  -- với đố vui, p_chain là số điểm của ván (tối đa 200 điểm/câu)
+  p_chain := greatest(0, least(coalesce(p_chain, 0), case when p_lang = 'quiz' then 4000 else 600 end));
   update public.profiles set
     games = games + case when p_online then 1 else 0 end,
     wins  = wins  + case when p_online and p_won then 1 else 0 end,
     words = words + p_words,
     best_chain_vi = case when not p_online and p_lang = 'vi' then greatest(best_chain_vi, p_chain) else best_chain_vi end,
-    best_chain_en = case when not p_online and p_lang = 'en' then greatest(best_chain_en, p_chain) else best_chain_en end
+    best_chain_en = case when not p_online and p_lang = 'en' then greatest(best_chain_en, p_chain) else best_chain_en end,
+    best_quiz     = case when p_lang = 'quiz' then greatest(best_quiz, p_chain) else best_quiz end
   where id = uid;
 end $$;
 revoke execute on function public.record_game(boolean, int, text, int, boolean) from public, anon;
 grant execute on function public.record_game(boolean, int, text, int, boolean) to authenticated;
 
 -- ---------- Bảng xếp hạng (không tính tài khoản khách) ----------
--- p_kind: 'wins' (trận thắng online) | 'vi' | 'en' (kỷ lục chuỗi chơi đơn)
+-- p_kind: 'wins' (trận thắng online) | 'vi' | 'en' (kỷ lục chuỗi chơi đơn) | 'quiz' (điểm đố vui cao nhất)
 drop function if exists public.get_leaderboard();
 drop function if exists public.get_leaderboard(text);
 create function public.get_leaderboard(p_kind text default 'wins')
-returns table (display_name text, avatar text, wins int, games int, best_chain_vi int, best_chain_en int)
+returns table (display_name text, avatar text, wins int, games int, best_chain_vi int, best_chain_en int, best_quiz int)
 language sql stable security definer set search_path = '' as $$
-  select p.display_name, p.avatar, p.wins, p.games, p.best_chain_vi, p.best_chain_en
+  select p.display_name, p.avatar, p.wins, p.games, p.best_chain_vi, p.best_chain_en, p.best_quiz
   from public.profiles p
   join auth.users u on u.id = p.id
   where coalesce(u.is_anonymous, false) = false
-    and case p_kind when 'vi' then p.best_chain_vi > 0 when 'en' then p.best_chain_en > 0 else p.wins > 0 end
-  order by case p_kind when 'vi' then p.best_chain_vi when 'en' then p.best_chain_en else p.wins end desc,
+    and case p_kind when 'vi' then p.best_chain_vi > 0 when 'en' then p.best_chain_en > 0 when 'quiz' then p.best_quiz > 0 else p.wins > 0 end
+  order by case p_kind when 'vi' then p.best_chain_vi when 'en' then p.best_chain_en when 'quiz' then p.best_quiz else p.wins end desc,
            p.games asc
   limit 20;
 $$;
