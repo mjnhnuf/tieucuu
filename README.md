@@ -1,9 +1,10 @@
 # Tieu Cuu – Web nhiều game, bắt đầu với Nối từ
 
-Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 4 game:
+Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 5 game:
 
 - **Nối từ Tiếng Việt**: dùng từ ghép 2 tiếng. Ví dụ học sinh → sinh viên.
 - **Cờ tướng · Cờ úp**: chơi với máy ở 3 mức Bình thường, Khó, Cao thủ, hoặc 2 người một phòng online.
+- **Cờ cá ngựa**: 2–4 người, chơi với máy hoặc online. Luật Việt Nam: đổ 1 hoặc 6 mới xuất ngựa, đá ngựa, không nhảy qua ngựa khác. Thể thức Nhanh (về 2 ngựa) hoặc Truyền thống (về 4 ngựa). Chọn chơi 1 hoặc 2 xúc xắc (2 xúc xắc: mỗi viên đi 1 nước, ra đôi được đổ thêm).
 - **Đố vui** (đá phạt đền): trắc nghiệm 4 đáp án, 25 câu mỗi ván, 10 giây mỗi câu. Ai trả lời đúng nhanh nhất thì sút vào lưới (+1 bàn). Ai trả lời sớm nhất mà sai thì bị thủ môn bắt bóng và bị loại. Có 10 chủ đề (xem mục Đố vui bên dưới).
 - **Nối từ Tiếng Anh**: dùng từ có nghĩa, kèm **phiên âm và nghĩa tiếng Việt**, có loa để nghe đọc. Các từ vô nghĩa (ya, po, pu…) không được chấp nhận.
 
@@ -17,7 +18,8 @@ Mỗi game có 3 chế độ:
 
 Ngoài ra web còn có:
 - Tài khoản khách (chơi ngay) hoặc đăng nhập bằng email/Google. Tài khoản khách có thể gắn email/Google sau để giữ tiến trình.
-- 12 ảnh đại diện con vật.
+- 12 ảnh đại diện con vật, có thể đeo **khung** mua ở cửa hàng.
+- **Cừu 🐑 và Cửa hàng** (xem mục 7b).
 - Bảng xếp hạng có bục 1-2-3, xếp theo số trận thắng, kỷ lục chuỗi Việt và kỷ lục chuỗi Anh.
 - Kênh chat chung, xem được ai đang online.
 - Cài đặt giao diện sáng/tối, âm thanh, tự đọc từ.
@@ -143,6 +145,27 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
   - Chủ phòng giữ bí mật quân úp, người chơi kia không xem được.
   - Nếu chủ phòng thoát giữa ván, người còn lại thắng.
 - **Biên bản nước đi** dùng ký hiệu Việt Nam: P2-5, M8.7, X1/2. Quân úp có dấu "?".
+
+## 7b. Cừu 🐑 và Cửa hàng
+
+- **Kiếm cừu:** mỗi câu Đố vui trả lời đúng, hoặc mỗi từ Nối từ hợp lệ (chơi đơn lẫn online) được **+2 🐑**. Cờ tướng và Cờ cá ngựa chỉ chơi cho vui, không tính cừu.
+- **Cửa hàng** (nút 🐑 trên thanh trên cùng), giá 100–500 🐑:
+  - *Đồ ném* (vỏ chuối, cà chua, trứng, dép tổ ong, bóng nước, bánh kem, búa hơi, hù ma, pháo hoa…): trong phòng online, bấm vào ảnh đại diện của bạn bè để ném. Mua 1 lần, ném thoải mái. Thả tim miễn phí.
+  - *Sticker*: bấm nút 😀 cạnh ô chat trong phòng. Sticker bay lên từ ảnh của bạn và hiện trong khung chat.
+  - *Khung ảnh đại diện*: hiện trong phòng chơi, bảng xếp hạng, hồ sơ, chat.
+- Cừu và đồ đã mua lưu trên Supabase (hàm `earn_sheep`, `buy_item`, `equip_frame` trong `schema.sql`). Người chơi không tự sửa số cừu được. Mỗi ngày kiếm tối đa 3000 🐑.
+- Thêm món mới: thêm vào danh sách `CATALOG` trong `shop.js` **và** hàm `item_price` trong `schema.sql` (giá phải giống nhau), rồi chạy lại `schema.sql`.
+- Bảng xếp hạng có thêm tab **🐑 Cừu** (tổng cừu đã kiếm).
+
+## 7c. Góp ý 💌
+
+- Nút **💌 Góp ý** ở góc dưới bên trái. Người chơi chọn loại (báo lỗi, góp ý, ý tưởng game), viết nội dung, để lại liên hệ nếu muốn.
+- Góp ý được lưu vào bảng `feedback` trên Supabase (Table Editor > feedback).
+- Muốn nhận qua email: điền email vào `feedbackEmail` trong `config.js`. Góp ý được gửi qua dịch vụ miễn phí formsubmit.co. Lần đầu có người gửi, FormSubmit gửi 1 thư xác nhận vào email đó, bấm **Activate Form** là từ đó về sau góp ý tự về hộp thư.
+
+## 7d. Hình quân cờ
+
+Hình quân Cờ tướng (`xq-*.webp`), cá ngựa (`ld-*.webp`) và vân đá, gỗ (`marble.webp`, `jade.webp`, `wood.webp`) nằm trong thư mục `img/` (bản đưa lên GitHub thì nằm chung thư mục gốc). Muốn đổi hình thì thay file cùng tên.
 
 ## 8. Cài như app trên điện thoại (PWA)
 

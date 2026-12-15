@@ -24,6 +24,16 @@
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const avatarOf = p => (p && p.avatar) || '🐱';
+  const IMG = '';     // thư mục hình (bản đưa lên GitHub để chung thư mục gốc)
+  const XQ_IMG = { 1: 'K', 2: 'A', 3: 'E', 4: 'H', 5: 'R', 6: 'C', 7: 'P', 8: 'X' };
+  const xqImg = (t, side) => `${IMG}xq-${side > 0 ? 'r' : 'b'}${XQ_IMG[t]}.webp`;
+  const frameCls = f => (window.Shop ? Shop.frameClass(f) : '');
+  // ảnh đại diện có khung + data-pid (để bấm vào ném đồ)
+  function avH(p, cls = '') {
+    const me = p && Auth.user && p.id === Auth.user.id;
+    return `<span class="av ${cls} ${frameCls(p && p.frame)} ${me ? 'me-av' : ''}"${p && p.id ? ` data-pid="${esc(p.id)}"` : ''}>${esc(avatarOf(p))}</span>`;
+  }
+  const earn = (anchor) => { if (window.Shop) Shop.Wallet.earn(Shop.EARN_PER_CORRECT, anchor); };
   const fmtTime = ts => new Date(ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -139,6 +149,15 @@
     otherTurn: ['{who} đang nghĩ… 🤔', 'Chờ {who} nha {n} ⏳', '{who} đang vắt óc 🧠', 'Coi {who} xử lý sao nè 👀'],
     matchFound: ['Có kèo rồi {n} ơi ⚔️', 'Tìm được đối thủ rồi {n} 🔥', 'Vào trận thôi {n} 🎮', 'Đối thủ tới rồi {n}, chiến! ⚔️'],
     searching: ['Đang lùng đối thủ cho {n}', 'Đang kiếm kèo cho {n}', 'Đang gọi đồng bọn cho {n}', 'Chờ xíu nha {n}, đang tìm người'],
+    ldSix: ['Lục lục! Đổ thêm phát nữa {n} 🎲', 'Ra 6 rồi {n} ơi, đỏ quá 🔥', 'Tay thơm ghê {n}, được đổ tiếp 🍀', '6 nè {n}, xuất quân thôi 🐴'],
+    ldKick: ['Đá văng ngựa nó về chuồng luôn {n} 🐴💨', 'Một cước bay màu {n} ơi 🦵', 'Về chuồng đi bạn ơi, {n} đá đẹp quá 😎', 'Đá như Messi luôn {n} ⚽'],
+    ldKickFx: ['Về chuồng đi cưng 🦶💨', 'Bay màu luôn {n} ơi 💨', 'Đá phát lên trời 🚀', 'Bye bye ngựa nhỏ 👋', 'Ối dồi ôi, về nhà làm lại 🏠',
+      'Một cước tiễn vong 😵', 'Đứng sai chỗ rồi {n} ơi 🤭', 'Cú sút như Ronaldo ⚽', 'Bị hất cẳng rồi 🫣', 'Thôi về chuồng ăn cỏ đi 🌾',
+      'Đã ai cho đứng đây chưa? 😤', 'Tạm biệt, hẹn gặp lại ở vạch xuất phát 🏁'],
+    ldKicked: ['Bị đá về chuồng rồi {n} ơi 😭', 'Ngựa bay màu rồi {n} 🫠', 'Đau quá {n} ơi, làm lại từ đầu 🥲', 'Bị tiễn về chuồng, thù này phải trả {n} 😤'],
+    ldHome: ['Về đích một con rồi {n} 🏁', 'Ngựa về chuồng đích, ngon {n} 🐴✨', 'Một con an toàn rồi {n} 😌'],
+    ldDouble: ['Ra đôi rồi {n}, đổ thêm phát nữa 🎲🎲', 'Đôi đẹp quá {n} ơi 🔥', 'Tay vàng đổ đôi luôn {n} 🍀'],
+    ldNoMove: ['đi không nổi rồi {n} 🥲', 'kẹt cứng luôn {n} 🧱', 'xui quá {n}, chờ lượt sau 😮‍💨'],
     begin: ['Vào trận nha {n} 🔥', 'Chiến thôi {n} ơi ⚔️', 'Bắt đầu nè {n}, tập trung 🎯', 'Lên đồ chuẩn bị {n} 🛡️'],
     perfect: ['Không sai câu nào luôn {n} ơi 💯', 'Thiên tài là đây {n} 🧠👑', '{N} học hết bách khoa toàn thư hả 📚💯'],
     xqCheck: ['Chiếu tướng nè {n}! ⚔️', 'Chiếu! Tướng chạy đi đâu {n} 😏', 'Chiếu cái nhẹ nha {n} 🎯', 'Tướng ơi ra đỡ đòn nè {n} 💥'],
@@ -321,9 +340,9 @@
     document.body.dataset.game = g.theme;
     $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name;
     renderGameLists();
-    $('#modeTabs [data-mode="solo"]').textContent = g.kind === 'xq' ? 'Chơi với máy' : 'Chơi đơn';
+    $('#modeTabs [data-mode="solo"]').textContent = g.kind === 'xq' || g.kind === 'ludo' ? 'Chơi với máy' : 'Chơi đơn';
     if (g.lang) loadDict(g.lang).catch(() => {});
-    else Quiz.load(loadDict).catch(() => {});
+    else if (g.kind === 'quiz') Quiz.load(loadDict).catch(() => {});
     if (!App.busy) setMode(App.mode);
   }
 
@@ -335,9 +354,10 @@
     if (App.busy) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
     App.mode = mode;
     $$('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-    Solo.stop(); QuizSolo.stop(); XqSolo.stop();
+    Solo.stop(); QuizSolo.stop(); XqSolo.stop(); LdSolo.stop();
     if (mode === 'solo') {
       if (App.kind === 'xq') XqSolo.ready();
+      else if (App.kind === 'ludo') LdSolo.ready();
       else if (App.kind === 'quiz') { showView('quiz'); QuizSolo.ready(); }
       else { showView('play'); Solo.ready(); }
     }
@@ -364,6 +384,7 @@
   function refreshUserUI() {
     const u = Auth.user;
     $('#myAvatar').textContent = u ? avatarOf(u) : '🙂';
+    $('#myAvatar').className = 'av ' + frameCls(u && u.frame);
     $('#offlinePill').hidden = ONLINE;
   }
 
@@ -444,7 +465,7 @@
     clearInput() { $('#answerInput').value = ''; },
     msg(text, kind = 'info', reportWord = null) {
       const m = $('#playMsg'); m.textContent = text || ''; m.className = 'play-msg ' + kind;
-      this.reportWord = reportWord; $('#reportRow').hidden = !reportWord;
+      this.reportWord = reportWord; $('#reportRow').hidden = true;   // đã tắt nút báo từ
       if (kind === 'err') { const f = $('#answerForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
     },
     history(items) {
@@ -460,7 +481,7 @@
         const p = players[i];
         if (!p) { cells.push('<li class="empty"><span class="av sm">·</span><span class="nm">Trống</span></li>'); continue; }
         cells.push(`<li class="${!p.alive ? 'out' : ''} ${status === 'playing' && i === turnIdx ? 'turn' : ''} ${p.id === myId ? 'me' : ''}">
-          <span class="av sm">${esc(avatarOf(p))}</span><span class="nm">${esc(p.name)}</span><span class="sc">${p.score} từ</span></li>`);
+          ${avH(p, 'sm')}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score} từ</span></li>`);
       }
       ul.innerHTML = cells.join('');
     },
@@ -527,7 +548,7 @@
       const word = Play.compose(s.lang, s.current, raw);
       const r = E.checkWord(s.lang, this.dict, s.current, s.used, word);
       if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err', /từ điển/.test(r.reason) ? { word: r.word, lang: s.lang } : null); }
-      Sfx.ok(); Play.msg(Fun.ok(r.word), 'ok'); Play.clearInput();
+      Sfx.ok(); Play.msg(Fun.ok(r.word), 'ok'); Play.clearInput(); earn($('#answerForm'));
       s.count++; s.current = r.word; s.used.push(r.word); s.hist.push({ word: r.word, mine: true, by: 'bạn' });
       s.status = 'thinking'; Play.stopTimer(); Play.onTimeout = null;
       Play.stats(s.count, Math.max(Stats.best(s.lang), s.count));
@@ -722,6 +743,7 @@
       s.phase = 'r';
       const left = QuizUI.deadline - Date.now(); QuizUI.stop();
       const q = s.qs[s.i], ok = i === q.a, gain = ok ? 1 : 0;
+      if (ok) earn($(`#qAnswers button[data-i="${i}"]`));
       s.score += gain; if (ok) s.right++;
       QuizUI.shoot(ok ? 'goal' : i == null ? 'miss' : 'save', Math.random() < .5 ? 'left' : 'right');
       QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: i, correct: q.a, locked: true });
@@ -784,12 +806,20 @@
       };
       for (const r of [2, 7]) for (const c of [1, 7]) mark(c, r);
       for (const r of [3, 6]) for (const c of [0, 2, 4, 6, 8]) mark(c, r);
-      const river = this.flipped ? ['漢 界', '楚 河'] : ['楚 河', '漢 界'];
+      const river = this.flipped ? ['HÁN GIỚI', '漢界', 'SỞ HÀ', '楚河'] : ['SỞ HÀ', '楚河', 'HÁN GIỚI', '漢界'];
+      // hoa văn góc bàn
+      const corner = (x, y, sx, sy) => `<path class="cn" transform="translate(${x} ${y}) scale(${sx} ${sy})" d="M0 34V8a8 8 0 0 1 8-8h26M8 30c0-12 10-22 22-22M14 22a8 8 0 0 1 8-8"/>`;
       return `<svg class="grid" viewBox="0 0 900 1000" aria-hidden="true">
-        <rect x="40" y="40" width="820" height="920" fill="none" stroke="#8a5a2b" stroke-width="5"/>
-        <g stroke="#8a5a2b" stroke-width="3" fill="none">${L.join('')}</g>
-        <text class="river" x="250" y="516" text-anchor="middle">${river[0]}</text>
-        <text class="river" x="650" y="516" text-anchor="middle">${river[1]}</text></svg>`;
+        <defs><linearGradient id="xqGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c46a"/><stop offset=".5" stop-color="#b8862f"/><stop offset="1" stop-color="#e3b85a"/></linearGradient></defs>
+        <rect x="22" y="22" width="856" height="956" rx="10" fill="none" stroke="url(#xqGold)" stroke-width="4"/>
+        <rect x="40" y="40" width="820" height="920" fill="none" stroke="url(#xqGold)" stroke-width="6"/>
+        <g fill="none" stroke="url(#xqGold)" stroke-width="3" stroke-linecap="round">${corner(30, 30, 1, 1)}${corner(870, 30, -1, 1)}${corner(30, 970, 1, -1)}${corner(870, 970, -1, -1)}</g>
+        <g stroke="#b98a3e" stroke-width="3.2" fill="none" stroke-linecap="round">${L.join('')}</g>
+
+        <g class="river-band"><rect x="52" y="462" width="796" height="76" rx="8" fill="#f3e6c8" stroke="url(#xqGold)" stroke-width="3"/>
+          <path d="M66 500c14-14 28 14 42 0M792 500c14-14 28 14 42 0" stroke="#c9a04f" stroke-width="3" fill="none"/><circle cx="450" cy="500" r="6" fill="#c9a04f"/></g>
+        <text class="river vn" x="200" y="513" text-anchor="middle">${river[0]}</text><text class="river cn" x="330" y="515" text-anchor="middle">${river[1]}</text>
+        <text class="river vn" x="590" y="513" text-anchor="middle">${river[2]}</text><text class="river cn" x="725" y="515" text-anchor="middle">${river[3]}</text></svg>`;
     },
     // g: ván (có pos.b), opts: {mySide, canMove, onMove(from,to), last, check}
     render(g, opts = {}) {
@@ -811,7 +841,7 @@
         if (t === XQ.K && side === chkSide) cls.push('chk');
         if (this.hint && (sq === this.hint.from)) cls.push('xq-hint');
         const title = t === XQ.HID ? `Quân úp (đi như ${XQ.NAMES[XQ.STARTTYPE[sq]]})` : XQ.NAMES[t];
-        html += `<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${p.left};top:${p.top}" title="${title}" aria-label="${title} ${side > 0 ? 'đỏ' : 'đen'}">${label}</button>`;
+        html += `<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${p.left};top:${p.top};background-image:url(${xqImg(t, side)})" title="${title}" aria-label="${title} ${side > 0 ? 'đỏ' : 'đen'}"><span class="lbl">${label}</span></button>`;
       }
       for (const t of this.targets) {
         const p = this.pos(t), cap = !!b[t];
@@ -863,12 +893,12 @@
     bars(g, top, bottom) {
       const caps = side => (g.captured[side > 0 ? 'b' : 'r'] || []).map(t => {
         const s = side > 0 ? 'b' : 'r';   // quân của đối phương mà bên `side` đã ăn
-        return `<i class="${s}" title="${XQ.NAMES[t]}">${t === XQ.HID ? '?' : XQ.HAN[t][s === 'r' ? 0 : 1]}</i>`;
+        return `<i class="${s}" title="${XQ.NAMES[t]}" style="background-image:url(${xqImg(t, s === 'r' ? 1 : -1)})"></i>`;
       }).join('');
       const bar = (el, pl) => {
         const turn = !g.result && g.pos.side === pl.side;
         el.className = 'xq-bar' + (turn ? ' turn' : '');
-        el.innerHTML = `<span class="av sm">${esc(pl.avatar || '🤖')}</span>
+        el.innerHTML = `${avH({ id: pl.id, avatar: pl.avatar || '🤖', frame: pl.frame }, 'sm')}
           <span class="who"><b>${esc(pl.name)}</b><small class="${pl.thinking ? 'thinking' : ''}">${pl.side > 0 ? 'Quân Đỏ' : 'Quân Đen'}${pl.note ? ' · ' + esc(pl.note) : ''}</small></span>
           ${pl.clock != null ? `<span class="clock ${pl.clock <= 10 ? 'low' : ''}" data-clock="${pl.side}">${pl.clock}s</span>` : ''}
           <span class="caps">${caps(pl.side)}</span>`;
@@ -1043,6 +1073,347 @@
     },
   };
 
+  /* ================= Cờ cá ngựa: bàn cờ, xúc xắc ================= */
+  const HORSE_SVG = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M5 21.5h14v-2.4c0-3.6-.8-6.6-2.2-9.2-.9-1.7-1.4-3.4-1.6-5.4L14.6 2l-1.4 2.6c-2.7.3-5 1.7-6.6 3.9L4.4 11.2c-.5.7-.2 1.6.6 1.9l1 .4c.8.3 1.7.1 2.3-.5l1.6-1.5c.5 1.4.2 2.9-.8 4C7.4 17.1 5 18.6 5 21.5z"/><path d="M15.2 4.6c.4 2.4 1.3 4.4 2.3 6.3" stroke="rgba(0,0,0,.22)" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="11.2" cy="7.3" r="1" fill="#3b2a5c"/></svg>';
+  const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+  const DICE_ROT = { 1: [0, 0], 6: [0, 180], 2: [0, -90], 5: [0, 90], 3: [90, 0], 4: [-90, 0] };
+  const LD_KEYS = ['r', 'g', 'y', 'b'];
+  const LdView = {
+    built: -1, rotSteps: 0, myColor: 0, pcs: {}, busy: Promise.resolve(), spin: 0, shown: null,
+    // xoay toạ độ (tâm ô) theo chiều kim đồng hồ để màu của mình nằm góc dưới bên trái
+    rot(y, x) { for (let k = 0; k < this.rotSteps; k++) [y, x] = [x, 15 - y]; return [y, x]; },
+    // vẽ bàn theo hướng hiện tại (chữ luôn đứng thẳng)
+    build() {
+      if (this.built === this.rotSteps) return; this.built = this.rotSteps;
+      const C = LUDO.COLORS, R = (r, c) => this.rot(r + .5, c + .5);
+      let svg = `<svg viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg" font-family="Nunito, system-ui, sans-serif">
+        <defs><radialGradient id="ldGold" cx=".35" cy=".3"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#e9b949"/><stop offset="1" stop-color="#a8741c"/></radialGradient>
+        <filter id="ldSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy=".06" stdDeviation=".06" flood-opacity=".35"/></filter></defs>
+        <rect width="15" height="15" rx=".25" fill="#f4e6c8"/>`;
+      // ô đường đi
+      const cellAt = ([y, x], fill, stroke = '#d3bd94') => `<rect x="${x - .5}" y="${y - .5}" width="1" height="1" fill="${fill}" stroke="${stroke}" stroke-width=".04"/>`;
+      LUDO.TRACK.forEach(([r, c], i) => {
+        const p = R(r, c), st = LUDO.START.indexOf(i);
+        svg += cellAt(p, '#fbf3e1');
+        if (st >= 0) svg += `<circle cx="${p[1]}" cy="${p[0]}" r=".36" fill="${C[st].hex}" stroke="${C[st].dark}" stroke-width=".06" filter="url(#ldSh)"/><text x="${p[1]}" y="${p[0] + .17}" font-size=".46" text-anchor="middle" fill="#fff" font-weight="900">★</text>`;
+        else svg += `<circle cx="${p[1]}" cy="${p[0]}" r=".33" fill="#fffaf0" stroke="#b99a6b" stroke-width=".05"/>`;
+      });
+      // đường về đích
+      LUDO.HOME.forEach((list, i) => list.forEach(([r, c], k) => {
+        const p = R(r, c);
+        svg += cellAt(p, C[i].hex, C[i].dark);
+        svg += `<text x="${p[1]}" y="${p[0] + .2}" font-size=".56" text-anchor="middle" fill="#fff" font-weight="900" stroke="${C[i].dark}" stroke-width=".08" paint-order="stroke">${k + 1}</text>`;
+      }));
+      // chuồng 4 góc
+      const corner = [[0, 0], [0, 9], [9, 9], [9, 0]], NAMES = ['CHUỒNG ĐỎ', 'CHUỒNG XANH LÁ', 'CHUỒNG VÀNG', 'CHUỒNG XANH DƯƠNG'];
+      for (let i = 0; i < 4; i++) {
+        const q = this.corner(i), [y0, x0] = corner[q], col = C[i];
+        svg += `<rect x="${x0 + .1}" y="${y0 + .1}" width="5.8" height="5.8" rx=".35" fill="${col.hex}" stroke="${col.dark}" stroke-width=".12"/>`;
+        svg += `<rect x="${x0 + .45}" y="${y0 + .45}" width="5.1" height="5.1" rx=".3" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".05" stroke-dasharray=".15 .1"/>`;
+        svg += `<rect x="${x0 + .95}" y="${y0 + .8}" width="4.1" height="4.1" rx=".9" fill="${col.soft}" stroke="#fff" stroke-width=".1"/>`;
+        svg += `<image href="${IMG}ld-${LD_KEYS[i]}.webp" x="${x0 + .2}" y="${y0 + 1.6}" width=".8" height="2.2" opacity=".22"/>`;
+        svg += `<image href="${IMG}ld-${LD_KEYS[i]}.webp" x="${x0 + 5}" y="${y0 + 1.6}" width=".8" height="2.2" opacity=".22" transform="translate(${2 * x0 + 10.8} 0) scale(-1 1)"/>`;
+        LUDO.BASE[i].forEach(([br, bc]) => { const p = R(br, bc); svg += `<circle cx="${p[1]}" cy="${p[0]}" r=".62" fill="#fffdf6" stroke="${col.hex}" stroke-width=".1"/><circle cx="${p[1]}" cy="${p[0]}" r=".42" fill="none" stroke="${col.hex}" stroke-opacity=".35" stroke-width=".06"/>`; });
+        const long = NAMES[i].length > 12, bw = long ? 4.7 : 3.6;
+        svg += `<rect x="${x0 + 3 - bw / 2}" y="${y0 + 5.1}" width="${bw}" height=".66" rx=".33" fill="${col.dark}" stroke="#fff" stroke-opacity=".6" stroke-width=".04"/>`;
+        svg += `<text x="${x0 + 3}" y="${y0 + 5.56}" font-size="${long ? .34 : .38}" text-anchor="middle" fill="#fff" font-weight="900" textLength="${bw - .5}" lengthAdjust="spacingAndGlyphs">${NAMES[i]}</text>`;
+      }
+      // đích ở giữa: 4 tam giác theo hướng về đích + la bàn vàng
+      const tri = { 0: '6,6 6,9 7.5,7.5', 1: '6,6 9,6 7.5,7.5', 2: '9,6 9,9 7.5,7.5', 3: '6,9 9,9 7.5,7.5' };
+      for (let i = 0; i < 4; i++) svg += `<polygon points="${tri[this.corner(i)]}" fill="${C[i].hex}" stroke="${C[i].dark}" stroke-width=".05"/>`;
+      const star = n => { let pts = []; for (let k = 0; k < 16; k++) { const a = Math.PI / 8 * k - Math.PI / 2, rr = k % 2 ? .32 : (k % 4 ? .7 : 1.05); pts.push((7.5 + Math.cos(a) * rr).toFixed(3) + ',' + (7.5 + Math.sin(a) * rr).toFixed(3)); } return pts.join(' '); };
+      svg += `<circle cx="7.5" cy="7.5" r="1.15" fill="#fff6dc" stroke="#b8862f" stroke-width=".1"/><circle cx="7.5" cy="7.5" r=".98" fill="none" stroke="#e3b85a" stroke-width=".05" stroke-dasharray=".08 .08"/>`;
+      svg += `<polygon points="${star()}" fill="url(#ldGold)" stroke="#8a5a14" stroke-width=".04"/><circle cx="7.5" cy="7.5" r=".18" fill="#fff" stroke="#8a5a14" stroke-width=".04"/>`;
+      svg += '</svg>';
+      $('#ldSvg').innerHTML = svg;
+      if (!Object.keys(this.pcs).length) {
+        const pieces = $('#ldPieces');
+        for (let c = 0; c < 4; c++) for (let h = 0; h < 4; h++) {
+          const d = document.createElement('div'); d.className = 'ld-pc'; d.hidden = true;
+          d.innerHTML = `<i class="sh"></i><img src="${IMG}ld-${LD_KEYS[c]}.webp" alt="" draggable="false">`;
+          d.dataset.c = c; d.dataset.h = h;
+          pieces.appendChild(d); this.pcs[c + ':' + h] = d;
+        }
+        const faces = [1, 2, 3, 4, 5, 6].map(n => `<div class="face f${n}">${PIPS[n].map(p => `<i style="grid-area:${Math.ceil(p / 3)}/${(p - 1) % 3 + 1}"></i>`).join('')}</div>`).join('');
+        $('#ldCube').innerHTML = faces; $('#ldCube2').innerHTML = faces;
+      }
+    },
+    orient(myColor) {
+      this.myColor = myColor; this.rotSteps = (3 - myColor + 4) % 4;
+      $('#ldRot').style.transform = 'none';
+      this.build();
+    },
+    corner(color) { return (color + this.rotSteps) % 4; },   // 0 trên trái, 1 trên phải, 2 dưới phải, 3 dưới trái
+    place(el, rc, k = 0, n = 1) {
+      let [r, c] = rc;
+      if (n > 1) { const a = k / n * Math.PI * 2; r += Math.sin(a) * .25; c += Math.cos(a) * .25; }
+      const [y, x] = this.rot(r + .5, c + .5);
+      el.style.left = (x / 15 * 100) + '%'; el.style.top = (y / 15 * 100) + '%';
+      el.style.zIndex = String(10 + Math.round(y * 4));
+    },
+    // vẽ ngựa theo trạng thái g; movable: danh sách nước đi của mình (để bấm)
+    draw(g, movable, onPick) {
+      this.build();
+      $$('.ld-target', $('#ldPieces')).forEach(e => e.remove());
+      const used = new Set();
+      for (const c in g.horses) {
+        const done = g.horses[c].map((p, h) => p >= LUDO.FINISH ? h : -1).filter(h => h >= 0);
+        g.horses[c].forEach((p, h) => {
+          const el = this.pcs[c + ':' + h]; used.add(el);
+          el.hidden = false; el.className = 'ld-pc' + (p >= LUDO.FINISH ? ' done' : '');
+          this.place(el, LUDO.cellOf(+c, h, p), p >= LUDO.FINISH ? done.indexOf(h) : 0, p >= LUDO.FINISH ? done.length : 1);
+          el.onclick = null;
+        });
+      }
+      Object.values(this.pcs).forEach(el => { if (!used.has(el)) el.hidden = true; });
+      if (movable && movable.length) {
+        const color = g.seats[g.turn].color;
+        movable.forEach(m => {
+          const el = this.pcs[color + ':' + m.h]; el.classList.add('can');
+          const opts = movable.filter(x => x.h === m.h);
+          el.onclick = () => {
+            if (!onPick) return;
+            if (opts.length === 1) return onPick(m.h, m.die);
+            // ngựa này đi được nhiều kiểu: làm nổi các ô đích để chọn
+            $$('.ld-target', $('#ldPieces')).forEach(t => t.classList.toggle('pick', +t.dataset.h === m.h));
+            this.msg(`Chọn ô muốn tới: ${opts.map(o => '+' + o.die).join(' hoặc ')}`, 'info');
+          };
+          const t = document.createElement('div'); t.className = 'ld-target'; t.dataset.h = m.h;
+          if (g.nd === 2) t.innerHTML = `<b>${m.die}</b>`;
+          t.onclick = () => onPick && onPick(m.h, m.die);
+          this.place(t, LUDO.cellOf(color, m.h, m.to)); t.style.zIndex = '6'; $('#ldPieces').appendChild(t);
+        });
+      }
+    },
+    // hiệu ứng bị đá: ngựa bay vèo về chuồng, nổ sao và câu chọc vui
+    kickFx(last, victimName) {
+      const box = $('#ldPieces'), k = this.pcs[last.kick.color + ':' + last.kick.h];
+      if (!k) return;
+      const from = { l: k.style.left, t: k.style.top };
+      const fx = document.createElement('div'); fx.className = 'ld-kick'; fx.style.left = from.l; fx.style.top = from.t;
+      const lines = Fun.on() ? Fun.say('ldKickFx', { who: victimName || 'bạn' }) : 'Bị đá về chuồng!';
+      fx.innerHTML = `<span class="boom">💥</span>${'<i></i>'.repeat(10)}<span class="bubble">${esc(lines)}</span><span class="foot">🦶</span>`;
+      box.appendChild(fx); setTimeout(() => fx.remove(), 2300);
+      $('#ldBoard').classList.remove('shake'); void $('#ldBoard').offsetWidth; $('#ldBoard').classList.add('shake');
+      // ngựa bị đá bay vòng cung rồi rơi vào chuồng
+      const dst = document.createElement('div'); this.place(dst, LUDO.cellOf(last.kick.color, last.kick.h, -1));
+      const W = box.clientWidth, H = box.clientHeight;
+      const x0 = parseFloat(from.l) / 100 * W, y0 = parseFloat(from.t) / 100 * H, x1 = parseFloat(dst.style.left) / 100 * W, y1 = parseFloat(dst.style.top) / 100 * H;
+      k.style.transition = 'none'; k.style.left = dst.style.left; k.style.top = dst.style.top; k.style.zIndex = '90';
+      const frames = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14, x = x0 + (x1 - x0) * t - x1, y = y0 + (y1 - y0) * t - Math.sin(Math.PI * t) * H * .28 - y1;
+        frames.push({ transform: `translate(calc(-50% + ${x}px), calc(-92% + ${y}px)) rotate(${t * 720}deg) scale(${1 + Math.sin(Math.PI * t) * .7})` });
+      }
+      const an = k.animate(frames, { duration: 950, easing: 'cubic-bezier(.3,.1,.5,1)' });
+      an.onfinish = () => { k.style.transition = ''; k.style.zIndex = ''; this.place(k, LUDO.cellOf(last.kick.color, last.kick.h, -1)); };
+      Sfx.tone([180, 120], .08, 'square', .08); setTimeout(() => Sfx.tone([900, 1200, 600, 300], .06, 'triangle', .06), 200);
+    },
+    // ngựa nhảy từng ô
+    async walk(last) {
+      const el = this.pcs[last.color + ':' + last.h]; if (!el) return;
+      const steps = last.from < 0 ? [0] : Array.from({ length: last.to - last.from }, (_, i) => last.from + 1 + i);
+      for (const p of steps) {
+        this.place(el, LUDO.cellOf(last.color, last.h, p));
+        el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop');
+        Sfx.tone([420 + Math.min(p, 56) * 6], .04, 'triangle', .03);
+        await sleep(150);
+      }
+      if (last.kick) { this.kickFx(last, last.victimName); await sleep(1000); }
+      if (last.home) Sfx.tone([523, 659, 784, 1046], .1, 'triangle', .07);
+    },
+    setDiceCount(n) { $('#ldDice2').hidden = n !== 2; },
+    async rollAnim(v) {
+      const vals = Array.isArray(v) ? v : [v];
+      this.spin += 2;
+      vals.forEach((val, i) => {
+        const d = $(i ? '#ldDice2' : '#ldDice'), cube = $(i ? '#ldCube2' : '#ldCube');
+        d.classList.remove('idle', 'six', 'used');
+        const [rx, ry] = DICE_ROT[val], sp = this.spin + i;
+        cube.style.transform = `rotateX(${rx + 360 * sp + 25}deg) rotateY(${ry + 360 * sp - 20}deg)`;
+        setTimeout(() => { cube.style.transform = `rotateX(${rx + 360 * sp}deg) rotateY(${ry + 360 * sp}deg)`; if (val === 6 || (vals.length === 2 && vals[0] === vals[1])) d.classList.add('six'); }, 900);
+      });
+      Sfx.tone([300, 360, 300, 420], .05, 'square', .03);
+      await sleep(950);
+      this.shown = vals;
+    },
+    // làm mờ viên đã dùng (chơi 2 xúc xắc)
+    usedDice(g) {
+      if (g.nd !== 2 || !g.dice) { $('#ldDice').classList.remove('used'); $('#ldDice2').classList.remove('used'); return; }
+      const left = g.left.slice();
+      [0, 1].forEach(i => {
+        const k = left.indexOf(g.dice[i]);
+        if (k >= 0) left.splice(k, 1);
+        $(i ? '#ldDice2' : '#ldDice').classList.toggle('used', k < 0 && g.phase === 'move');
+      });
+    },
+    idle() { ['#ldDice', '#ldDice2'].forEach(id => { $(id).classList.add('idle'); $(id).classList.remove('six', 'used'); }); },
+    // thẻ người chơi ở 4 góc
+    seats(g, info = {}) {
+      const C = LUDO.COLORS;
+      const byCorner = [null, null, null, null];
+      g.seats.forEach((s, i) => { byCorner[this.corner(s.color)] = { s, i }; });
+      const card = (slot, right) => {
+        if (!slot) return `<div class="ld-seat empty ${right ? 'right' : ''}"><span class="av sm">·</span><span class="who"><b>Trống</b></span></div>`;
+        const { s, i } = slot, col = C[s.color];
+        const turn = g.winner == null && g.turn === i && !s.left;
+        const home = LUDO.doneCount(g, s.color);
+        const clock = turn && info.secs != null ? `<span class="clock ${info.secs <= 5 ? 'low' : ''}" data-ldclock>${info.secs}s</span>` : '';
+        const note = s.left ? 'đã rời' : g.winner === i ? '🏆 thắng' : turn ? (info.thinking && s.isBot ? 'đang đi…' : 'tới lượt') : '';
+        return `<div class="ld-seat ${right ? 'right' : ''} ${turn ? 'turn' : ''} ${s.left ? 'out' : ''}" style="--seat:${col.hex};--seat-soft:${col.soft}">
+          ${avH({ id: s.id, avatar: s.avatar || (s.isBot ? '🤖' : '🐱'), frame: s.frame }, 'sm')}
+          <span class="who"><b>${esc(s.name)}${s.id === info.me ? ' (bạn)' : ''}</b><small><span class="cdot"></span>${col.name} · 🏁 ${home}/${g.goal}${note ? ' · ' + note : ''}</small></span>${clock}</div>`;
+      };
+      $('#ldSeatsTop').innerHTML = card(byCorner[0], false) + card(byCorner[1], true);
+      $('#ldSeatsBottom').innerHTML = card(byCorner[3], false) + card(byCorner[2], true);
+    },
+    msg(text, kind = 'info') { const m = $('#ldMsg'); m.textContent = text || ''; m.className = 'play-msg ' + kind; },
+  };
+  const LD_NOTE = {
+    roll: (name, v, mine) => {
+      const d = Array.isArray(v) ? v : [v];
+      if (d.length === 2) {
+        const dbl = d[0] === d[1];
+        return `${mine ? 'Bạn' : name} đổ được ${d[0]} và ${d[1]}` + (dbl ? (mine ? ' · ' + Fun.pick('ldDouble', 'Ra đôi! Được đổ thêm') : ', ra đôi được đổ thêm') : '');
+      }
+      return d[0] === 6 ? (mine ? Fun.pick('ldSix', 'Ra 6! Được đổ thêm') : `${name} ra 6, được đổ thêm`) : `${mine ? 'Bạn' : name} đổ được ${d[0]}`;
+    },
+    rollDice: nd => nd === 2 ? [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)] : [1 + Math.floor(Math.random() * 6)],
+  };
+
+  /* ================= Cờ cá ngựa: chơi với máy ================= */
+  const LD_BOT_NAMES = ['Máy Mít', 'Máy Xoài', 'Máy Ổi'];
+  const LdSolo = {
+    s: null, token: 0, auto: false,
+    opt: { n: store.get('hp_ld_n', 2), color: store.get('hp_ld_c', 0), goal: store.get('hp_ld_g', 2), dice: store.get('hp_ld_d', 1) },
+    ready() {
+      this.stop();
+      showView('ludo'); $('#ldSetup').hidden = false; $('#ldPlay').hidden = true;
+      $('#ldColor').innerHTML = LUDO.COLORS.map((c, i) => `<button data-c="${i}"><img class="ld-pick-ic" src="${IMG}ld-${LD_KEYS[i]}.webp" alt=""><b>${c.name}</b></button>`).join('');
+      const pick = (id, key, attr) => $$(`#${id} button`).forEach(b => {
+        b.classList.toggle('active', String(this.opt[key]) === b.dataset[attr]);
+        b.onclick = () => { this.opt[key] = +b.dataset[attr]; store.set('hp_ld_' + key[0], this.opt[key]); this.ready(); };
+      });
+      pick('ldCount', 'n', 'n'); pick('ldColor', 'color', 'c'); pick('ldGoal', 'goal', 'g'); pick('ldDiceN', 'dice', 'd');
+      const st = store.get('hp_ld_stats', { w: 0, l: 0 });
+      $('#ldRecord').textContent = `Thành tích với máy: thắng ${st.w} · thua ${st.l}`;
+    },
+    stop() { this.token++; },
+    start() {
+      const me = this.opt.color, n = this.opt.n;
+      const colors = n === 2 ? [me, (me + 2) % 4] : n === 3 ? [me, (me + 1) % 4, (me + 2) % 4] : [0, 1, 2, 3];
+      colors.sort((a, b) => a - b);
+      let bot = 0;
+      const seats = colors.map(c => c === me ? { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame, color: c }
+        : { id: 'bot' + c, name: LD_BOT_NAMES[bot++], avatar: ['🤖', '👾', '🦾'][bot - 1], color: c, isBot: true });
+      const g = LUDO.newGame({ seats, goal: this.opt.goal, dice: this.opt.dice });
+      g.turn = Math.floor(Math.random() * seats.length);
+      this.s = { g, me, recorded: false };
+      LdView.setDiceCount(g.nd);
+      this.token++;
+      $('#ldSetup').hidden = true; $('#ldPlay').hidden = false; $('#ldChat').hidden = true;
+      $('#btnLdNew').hidden = false; $('#btnLdNew').textContent = 'Ván mới'; $('#btnLdQuit').textContent = '🏳️ Bỏ cuộc';
+      LdView.orient(me); LdView.idle();
+      const first = g.seats[g.turn];
+      LdView.msg(Fun.on() ? Fun.say('begin') : (first.color === me ? 'Bạn đi trước, đổ xúc xắc đi!' : `${first.name} đi trước`), 'info');
+      this.update();
+    },
+    mySeat() { return this.s.g.seats.find(x => x.color === this.s.me); },
+    update() {
+      const s = this.s, g = s.g, cur = g.seats[g.turn];
+      const mine = g.winner == null && cur.color === s.me;
+      LdView.seats(g, { me: Auth.user.id, thinking: true });
+      LdView.draw(g, mine && g.phase === 'move' && !this.auto ? g.moves : null, (h, die) => this.move(h, die));
+      LdView.usedDice(g);
+      $('#btnLdRoll').disabled = !(mine && g.phase === 'roll') || this.auto || this.anim;
+      $('#btnLdQuit').disabled = g.winner != null;
+      if (g.winner != null) return this.finish();
+      if (this.anim) return;
+      if (!mine || this.auto) this.botStep();
+      else if (g.phase === 'move' && g.moves.length === 1) { const tk = this.token, m = g.moves[0]; setTimeout(() => { if (tk === this.token && this.s === s && g.phase === 'move') this.move(m.h, m.die); }, 650); }
+    },
+    async botStep() {
+      const s = this.s, tk = this.token, g = s.g;
+      this.anim = true;
+      await sleep(g.phase === 'roll' ? 550 : 350);
+      if (tk !== this.token || this.s !== s) return;
+      this.anim = false;
+      if (g.phase === 'roll') return this.roll(true);
+      const m = LUDO.botMove(g); if (m) this.move(m.h, m.die);
+    },
+    async roll(byBot) {
+      const s = this.s, g = s.g; if (!s || g.phase !== 'roll' || g.winner != null) return;
+      const tk = this.token, seat = g.seats[g.turn], mine = seat.color === s.me;
+      const v = LD_NOTE.rollDice(g.nd);
+      this.anim = true; $('#btnLdRoll').disabled = true;
+      await LdView.rollAnim(v);
+      if (tk !== this.token) return;
+      LUDO.roll(g, v);
+      this.anim = false;
+      const lucky = g.nd === 2 ? v[0] === v[1] : v[0] === 6;
+      if (g.last.none) LdView.msg(`${LD_NOTE.roll(seat.name, v, mine)} · ${mine ? Fun.pick('ldNoMove', 'không đi được') : 'không đi được'}`, mine ? 'err' : 'info');
+      else LdView.msg(LD_NOTE.roll(seat.name, v, mine) + (mine && g.moves.length > 1 ? ' · chọn ngựa để đi' : ''), lucky ? 'ok' : 'info');
+      this.update();
+    },
+    async move(h, die) {
+      const s = this.s, g = s.g; if (this.anim || g.phase !== 'move') return;
+      const seat = g.seats[g.turn], mine = seat.color === s.me;
+      if (!LUDO.move(g, h, die)) return;
+      if (g.last.kick) { const v = g.seats.find(x => x.color === g.last.kick.color); g.last.victimName = v ? (v.color === s.me ? 'bạn' : v.name) : ''; }
+      const tk = this.token; this.anim = true;
+      LdView.draw({ ...g, horses: this.prevHorses(g) }, null);
+      await LdView.walk(g.last);
+      if (tk !== this.token) return;
+      this.anim = false;
+      const L = g.last;
+      if (L.kick) {
+        const victim = g.seats.find(x => x.color === L.kick.color);
+        const meHit = victim && victim.color === s.me;
+        LdView.msg(mine ? Fun.pick('ldKick', 'Đá văng ngựa đối thủ!') : meHit ? Fun.pick('ldKicked', 'Bị đá về chuồng rồi!') : `${seat.name} đá ngựa của ${victim ? victim.name : ''}`, mine ? 'ok' : meHit ? 'err' : 'info');
+      } else if (L.home) LdView.msg(mine ? Fun.pick('ldHome', 'Về đích một ngựa!') : `${seat.name} về đích một ngựa`, mine ? 'ok' : 'info');
+      this.update();
+    },
+    // vị trí ngựa trước nước vừa đi (để vẽ rồi cho ngựa nhảy từng ô)
+    prevHorses(g) {
+      const L = g.last, hs = JSON.parse(JSON.stringify(g.horses));
+      hs[L.color][L.h] = L.from;
+      if (L.kick) hs[L.kick.color][L.kick.h] = this._kickPrev(L);
+      return hs;
+    },
+    _kickPrev(L) {
+      // ngựa bị đá đang đứng ở ô đích của nước đi: quy ra tiến độ của màu bị đá
+      const a = LUDO.abs(L.color, L.to);
+      return (a - LUDO.START[L.kick.color] + 52) % 52;
+    },
+    toggleAuto() {
+      this.auto = !this.auto;
+      $('#btnLdAuto').textContent = this.auto ? '🤖 Tự đi: bật' : '🤖 Tự đi: tắt';
+      if (this.s && !this.anim) this.update();
+    },
+    quit() {
+      const s = this.s; if (!s || s.g.winner != null) return;
+      if (!confirm('Bỏ cuộc ván này?')) return;
+      this.token++; this.anim = false;
+      const idx = s.g.seats.findIndex(x => x.color === s.me);
+      s.g.seats[idx].left = true;
+      const others = s.g.seats.filter(x => x.color !== s.me);
+      s.g.winner = s.g.seats.indexOf(others.sort((a, b) => LUDO.progress(s.g, b.color) - LUDO.progress(s.g, a.color))[0]);
+      this.update();
+    },
+    finish() {
+      const s = this.s; if (s.recorded) return; s.recorded = true;
+      const g = s.g, w = g.seats[g.winner], won = w.color === s.me;
+      const st = store.get('hp_ld_stats', { w: 0, l: 0 }); won ? st.w++ : st.l++; store.set('hp_ld_stats', st);
+      won ? Sfx.win() : Sfx.lose();
+      LdView.seats(g, { me: Auth.user.id });
+      showResult({
+        art: won ? '🏆' : '🐴', title: won ? Fun.pick('win', 'Bạn thắng!') : `${w.name} thắng!`,
+        text: (won ? `Bạn đưa ${g.goal} ngựa về đích trước tiên.` : (Fun.on() ? Fun.say('lose') + ' ' : '') + `${w.name} về đích ${g.goal} ngựa trước.`) + ` Ngựa của bạn về đích: ${LUDO.doneCount(g, s.me)}/${g.goal}.`,
+        again: () => this.start(), againLabel: 'Chơi ván mới', closeLabel: 'Xem lại bàn cờ',
+      });
+    },
+  };
+
   function showResult({ art, title, text, again, againLabel = 'Chơi lại', closeLabel = 'Đóng', onClose }) {
     $('#resultArt').textContent = art; $('#resultTitle').textContent = title; $('#resultText').textContent = text;
     $('#resultNote').textContent = ''; $('#resultNote').hidden = true;
@@ -1058,7 +1429,7 @@
   /* ================= Mạng: online, chat chung, danh sách phòng ================= */
   const Net = {
     global: null, lobby: null, online: [], rooms: [], chatOpen: false, unread: false, announced: null,
-    meta() { return { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), at: this.at || (this.at = Date.now()) }; },
+    meta() { return { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '', at: this.at || (this.at = Date.now()) }; },
     start() {
       if (!ONLINE || !Auth.user || this.global) return;
       const sb = Auth.sb;
@@ -1095,7 +1466,7 @@
       $('#openRoomCount').textContent = list.length;
       $('#openRooms').innerHTML = list.length ? list.map(r => `
         <li class="room"><span class="av sm">${esc(r.avatar || '🐱')}</span>
-          <span class="info"><b>Phòng của ${esc(r.hostName)}</b><small>Mã ${esc(r.code)} · ${r.count}/${r.max || MAXP} người · ${r.cat ? esc(r.cat) + ' · ' + r.turn + (r.max === 2 ? 's/nước' : 's/câu') : r.turn + 's/lượt'}</small></span>
+          <span class="info"><b>Phòng của ${esc(r.hostName)}</b><small>Mã ${esc(r.code)} · ${r.count}/${r.max || MAXP} người · ${r.cat ? esc(r.cat) + ' · ' : ''}${r.turn}${esc(r.unit || (r.max === 2 ? 's/nước' : r.cat ? 's/câu' : 's/lượt'))}</small></span>
           <button class="btn btn-green sm" data-join="${esc(r.code)}">Vào</button></li>`).join('')
         : '<li class="empty">Chưa có phòng nào. Tạo phòng đầu tiên nhé!</li>';
       $$('#openRooms [data-join]').forEach(b => b.onclick = () => Room.join(b.dataset.join));
@@ -1118,7 +1489,7 @@
     closeChat() { $('#chatPanel').classList.remove('open'); $('#chatPanel').setAttribute('aria-hidden', 'true'); this.chatOpen = false; },
     async send(text) {
       text = text.trim().slice(0, 200); if (!text || !this.global) return;
-      const m = { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), text, at: Date.now() };
+      const m = { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '', text, at: Date.now() };
       this.global.send({ type: 'broadcast', event: 'msg', payload: m });
       this.addMsg(m);
       Auth.sb.from('chat_messages').insert({ user_id: m.id, name: m.name, avatar: m.avatar, text }).then(() => {}, () => {});
@@ -1126,7 +1497,7 @@
     addMsg(m, silent) {
       const log = $('#globalChatLog');
       const mine = Auth.user && m.id === Auth.user.id;
-      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm">${esc(m.avatar || '🐱')}</span>
+      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm ${frameCls(m.frame)}">${esc(m.avatar || '🐱')}</span>
         <div class="body"><span class="who">${esc(m.name)}</span><div class="bubble">${esc(m.text)}</div><time>${fmtTime(m.at)}</time></div></div>`);
       while (log.children.length > 120) log.firstChild.remove();
       log.scrollTop = log.scrollHeight;
@@ -1199,7 +1570,7 @@
    * kiểm tra từ, đếm giờ và gửi trạng thái cho mọi người. Chủ phòng thoát thì người kế tiếp thay.
    */
   // phòng cờ tướng chỉ 2 người, các game khác tối đa MAXP
-  const capOf = kind => kind === 'xq' ? 2 : MAXP;
+  const capOf = kind => kind === 'xq' ? 2 : kind === 'ludo' ? 4 : MAXP;
   const Room = {
     current: null,
     newCode() { return String(Math.floor(10000 + Math.random() * 90000)); },
@@ -1212,6 +1583,7 @@
       Solo.stop();
       setBusy('room');
       this.current = new OnlineRoom(code, opts);
+      document.body.classList.add('can-throw');
       await this.current.connect();
     },
   };
@@ -1219,7 +1591,7 @@
   class OnlineRoom {
     constructor(code, opts) {
       this.code = code; this.opts = opts;
-      this.me = { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user) };
+      this.me = { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '' };
       this.joinedAt = Date.now(); this.members = []; this.state = null; this.isHost = false;
       this.dict = null; this.tick = 0; this.recorded = null; this.closed = false; this.view = 'room';
       this.isPublic = !opts.quick;
@@ -1235,16 +1607,19 @@
         .on('broadcast', { event: 'submit' }, ({ payload }) => this.isHost && this.hostSubmit(payload.from, payload.word))
         .on('broadcast', { event: 'xqmove' }, ({ payload }) => this.isHost && this.hostXqMove(payload.from, payload.f, payload.t))
         .on('broadcast', { event: 'xqdraw' }, ({ payload }) => this.isHost && this.hostXqDraw(payload.from, payload.act))
+        .on('broadcast', { event: 'ldroll' }, ({ payload }) => this.isHost && this.hostLdRoll(payload.from))
+        .on('broadcast', { event: 'ldmove' }, ({ payload }) => this.isHost && this.hostLdMove(payload.from, payload.h, payload.die))
         .on('broadcast', { event: 'qanswer' }, ({ payload }) => this.isHost && this.hostQuizAnswer(payload.from, payload.i))
         .on('broadcast', { event: 'quit' }, ({ payload }) => this.isHost && this.hostEliminate(payload.from, 'quit'))
         .on('broadcast', { event: 'back' }, () => { if (this.isHost && this.state && this.state.status === 'ended') this.hostBackToRoom(); })
         .on('broadcast', { event: 'reject' }, ({ payload }) => { if (payload.to === this.me.id) { Sfx.bad(); Play.msg(Fun.err(payload.reason), 'err'); } })
         .on('broadcast', { event: 'hello' }, () => this.isHost && this.broadcast())
         .on('broadcast', { event: 'chat' }, ({ payload }) => this.addChat(payload.name, payload.text))
+        .on('broadcast', { event: 'fx' }, ({ payload }) => this.onFx(payload))
         .on('broadcast', { event: 'settings' }, ({ payload }) => this.isHost && this.hostSettings(payload));
 
       $('#roomCode').textContent = this.code;
-      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = ''; $('#quizChatLog').innerHTML = '';
+      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = ''; $('#quizChatLog').innerHTML = ''; $('#ldChatLog').innerHTML = '';
       if (this.verified) { history.replaceState(null, '', '#/phong/' + this.code); showView('room'); this.renderRoom(); }
       else toast(`Đang tìm phòng ${this.code}...`, 4000);
       const found = new Promise(res => { this._found = res; });
@@ -1290,7 +1665,7 @@
       if (this.isHost) Net.announce(null);
       try { this.ch.untrack(); Auth.sb.removeChannel(this.ch); } catch { /* bỏ qua */ }
       Play.stopTimer(); Play.onTimeout = null; QuizUI.stop();
-      Room.current = null;
+      Room.current = null; document.body.classList.remove('can-throw');
       history.replaceState(null, '', location.pathname + location.search);
       if (!silent) { setBusy(null); setMode(this.opts.quick ? 'quick' : 'friends'); }
     }
@@ -1326,6 +1701,12 @@
         const gone = s.players.find(p => !ids.has(p.id));
         if (gone) { this.xqEnd(s.players.find(p => p.id !== gone.id), `${gone.name} đã rời trận`); return; }
         if (becameHost) return this.setState({ ...this.state, deadline: Date.now() + s.turnMs });
+      } else if (s.status === 'playing' && s.kind === 'ludo') {
+        if (becameHost) this.startTick();
+        const g = JSON.parse(JSON.stringify(s.g));
+        let changed = false;
+        g.seats.forEach((seat, i) => { if (!seat.left && !ids.has(seat.id)) { LUDO.leave(g, i); changed = true; } });
+        if (changed || becameHost) { this.ldSet(g, becameHost); return; }
       } else if (s.status === 'playing' && s.kind === 'quiz') {
         if (becameHost) { await this.quizTakeover(); return; }
         else if (s.phase === 'q') { this.setState(s); return this.quizMaybeReveal(); }
@@ -1333,13 +1714,14 @@
         if (becameHost) { s = { ...s, deadline: Date.now() + s.turnMs }; await this.ensureDict(s.lang); this.startTick(); }
         for (const p of s.players) if (p.alive && !ids.has(p.id)) s = E.eliminate(s, p.id, Date.now(), 'left');
       } else if (s.status === 'waiting') {
-        s = { ...s, players: this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, isBot: false, alive: true, score: 0 })) };
+        s = { ...s, players: this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '', isBot: false, alive: true, score: 0 })) };
       }
       this.setState(s);
       this.autoStartCheck(false);
     }
     newWaiting() {
       if (App.kind === 'xq') return { id: 'w', game: App.game.id, kind: 'xq', variant: store.get('hp_xq_v', 'tuong'), turnMs: (CFG.xqMoveSeconds || 60) * 1000, status: 'waiting', players: [], deadline: 0 };
+      if (App.kind === 'ludo') return { id: 'w', game: App.game.id, kind: 'ludo', goal: store.get('hp_ld_g', 2), nd: store.get('hp_ld_d', 1), turnMs: (CFG.ludoSeconds || 20) * 1000, status: 'waiting', players: [], deadline: 0 };
       if (App.kind === 'quiz') return { id: 'w', game: App.game.id, kind: 'quiz', cat: store.get('hp_qcat', 'mix'), turnMs: (CFG.quizSeconds || 10) * 1000, status: 'waiting', players: [], deadline: 0 };
       return { ...E.createGame({ lang: App.lang, turnSeconds: CFG.defaultTurnSeconds || 20, players: [] }), game: App.game.id, kind: 'chain' };
     }
@@ -1354,7 +1736,8 @@
       if (!this.isHost) return;
       const s = this.state;
       if (this.isPublic && s && s.status === 'waiting' && this.members.length < capOf(s.kind)) {
-        Net.announce({ code: this.code, game: s.game, max: capOf(s.kind), cat: s.kind === 'quiz' ? Quiz.catName(s.cat) : s.kind === 'xq' ? (s.variant === 'up' ? 'Cờ úp' : 'Cờ tướng') : null, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
+        Net.announce({ code: this.code, game: s.game, max: capOf(s.kind), unit: s.kind === 'quiz' ? 's/câu' : s.kind === 'xq' ? 's/nước' : 's/lượt',
+          cat: s.kind === 'quiz' ? Quiz.catName(s.cat) : s.kind === 'xq' ? (s.variant === 'up' ? 'Cờ úp' : 'Cờ tướng') : s.kind === 'ludo' ? (s.goal === 2 ? 'Nhanh · 2 ngựa' : '4 ngựa') + ((s.nd || 1) === 2 ? ' · 2 xúc xắc' : '') : null, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
       } else Net.announce(null);
     }
 
@@ -1364,6 +1747,8 @@
       if (p.turnSeconds) s.turnMs = Math.min(60, Math.max(5, +p.turnSeconds)) * 1000;
       if (p.cat && Quiz.CATS.some(c => c.id === p.cat)) s.cat = p.cat;
       if (p.variant === 'tuong' || p.variant === 'up') s.variant = p.variant;
+      if (p.goal === 2 || p.goal === 4) s.goal = p.goal;
+      if (p.nd === 1 || p.nd === 2) s.nd = p.nd;
       if (p.turnSeconds) s.turnMs = Math.min(300, Math.max(5, +p.turnSeconds)) * 1000;
       if (typeof p.isPublic === 'boolean') this.isPublic = p.isPublic;
       this.setState(s);
@@ -1374,16 +1759,18 @@
       const base = this.state;
       if (base.kind === 'quiz') return this.quizStart();
       if (base.kind === 'xq') return this.xqStart();
+      if (base.kind === 'ludo') return this.ldStart();
       try { await this.ensureDict(base.lang); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được từ điển'); }
-      const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar }));
+      const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '' }));
       let s = { ...E.createGame({ lang: base.lang, turnSeconds: base.turnMs / 1000, players }), game: base.game, kind: 'chain' };
-      s.players.forEach((p, i) => { p.avatar = players[i].avatar; });
+      s.players.forEach((p, i) => { p.avatar = players[i].avatar; p.frame = players[i].frame; });
       s = E.startGame(s, this.dict, Date.now());
       this.setState(s); this.startTick();
     }
     hostBackToRoom() {
       const b = this.state;
       this.setState(b.kind === 'xq' ? { id: 'w', game: b.game, kind: 'xq', variant: b.variant, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
+        : b.kind === 'ludo' ? { id: 'w', game: b.game, kind: 'ludo', goal: b.goal, nd: b.nd || 1, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : b.kind === 'quiz' ? { id: 'w', game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : { ...b, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [], backAt: 0 });
       this.hostSync(false);
@@ -1394,6 +1781,7 @@
         if (!this.isHost || !this.state) return;
         if (this.state.kind === 'quiz') return this.quizTick();
         if (this.state.kind === 'xq') return this.xqTick();
+        if (this.state.kind === 'ludo') return this.ldTick();
         const n = E.tick(this.state, Date.now()); if (n) this.setState(n);
       }, 200);
     }
@@ -1409,8 +1797,124 @@
     }
     hostEliminate(id, why) {
       if (!this.state || this.state.status !== 'playing') return;
+      if (this.state.kind === 'ludo') {
+        const g = JSON.parse(JSON.stringify(this.state.g)), i = g.seats.findIndex(x => x.id === id);
+        if (i >= 0) { LUDO.leave(g, i); this.ldSet(g, true); }
+        return;
+      }
       if (this.state.kind === 'xq') { const loser = this.state.players.find(p => p.id === id); if (loser) this.xqEnd(this.state.players.find(p => p.id !== id), `${loser.name} đầu hàng`); return; }
       this.setState(E.eliminate(this.state, id, Date.now(), why));
+    }
+
+    /* ----- Cờ cá ngựa online: 2–4 người, chủ phòng đổ xúc xắc và giữ ván ----- */
+    ldStart() {
+      const b = this.state, ps = this.members.slice(0, 4);
+      if (ps.length < 2) { $('#btnStartRoom').disabled = false; return toast('Cần ít nhất 2 người'); }
+      const colors = ps.length === 2 ? [0, 2] : ps.length === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+      const order = ps.slice().sort(() => Math.random() - .5);
+      const seats = order.map((m, i) => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '', color: colors[i] }));
+      const g = LUDO.newGame({ seats, goal: b.goal, dice: b.nd || 1 });
+      g.turn = Math.floor(Math.random() * seats.length);
+      this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'ludo', goal: b.goal, nd: b.nd || 1, turnMs: b.turnMs,
+        status: 'playing', players: seats.map(x => ({ id: x.id, name: x.name, avatar: x.avatar, frame: x.frame, color: x.color })), g, deadline: Date.now() + b.turnMs, winner: null });
+      this.startTick();
+    }
+    // cập nhật ván (chủ phòng)
+    ldSet(g, resetClock = true) {
+      const s = this.state, next = { ...s, g };
+      // cho thêm thời gian để mọi người xem xúc xắc lăn và ngựa chạy
+      if (resetClock) next.deadline = Date.now() + s.turnMs + (g.last && g.last.t === 'move' ? 900 + Math.max(0, g.last.to - Math.max(0, g.last.from)) * 150 : 900);
+      if (g.winner != null) { next.status = 'ended'; next.deadline = 0; next.winner = g.seats[g.winner].id; }
+      this.setState(next);
+    }
+    hostLdRoll(from) {
+      const s = this.state; if (!s || s.kind !== 'ludo' || s.status !== 'playing') return;
+      const g = JSON.parse(JSON.stringify(s.g));
+      if (g.seats[g.turn].id !== from || g.phase !== 'roll') return;
+      LUDO.roll(g, LD_NOTE.rollDice(g.nd));
+      this.ldSet(g);
+    }
+    hostLdMove(from, h, die) {
+      const s = this.state; if (!s || s.kind !== 'ludo' || s.status !== 'playing') return;
+      const g = JSON.parse(JSON.stringify(s.g));
+      if (g.seats[g.turn].id !== from || !LUDO.move(g, h, die)) return;
+      this.ldSet(g);
+    }
+    ldTick() {
+      const s = this.state; if (s.status !== 'playing' || Date.now() < s.deadline) return;
+      // hết giờ: máy đi giúp người đang tới lượt
+      const g = JSON.parse(JSON.stringify(s.g));
+      if (g.phase === 'roll') LUDO.roll(g, LD_NOTE.rollDice(g.nd));
+      else if (g.phase === 'move') { const m = LUDO.botMove(g); if (m) LUDO.move(g, m.h, m.die); }
+      this.ldSet(g);
+    }
+    ldRoll() { const s = this.state; if (!s || s.kind !== 'ludo') return; if (this.isHost) this.hostLdRoll(this.me.id); else this.send('ldroll', { from: this.me.id }); $('#btnLdRoll').disabled = true; }
+    ldMove(h, die) { if (this.isHost) this.hostLdMove(this.me.id, h, die); else this.send('ldmove', { from: this.me.id, h, die }); LdView.draw(this.state.g, null); }
+    renderLd(prev, remaining) {
+      const s = this.state, g = s.g, me = this.me.id;
+      const mySeat = g.seats.find(x => x.id === me);
+      const fresh = this._ldGameId !== s.id;
+      if (fresh) { this._ldGameId = s.id; LdView.orient(mySeat ? mySeat.color : 0); LdView.setDiceCount(g.nd || 1); LdView.idle(); this._ldSeq = -1; this._ldShown = null; }
+      this._ldClock = { at: Date.now(), ms: remaining };
+      const job = async () => {
+        if (this.closed) return;
+        const before = this._ldShown;
+        const L = g.last, newEvent = g.seq !== this._ldSeq && L;
+        if (newEvent && before) {
+          const actor = g.seats[L.seat], mine = actor && actor.id === me;
+          if (L.t === 'roll') {
+            const dv = L.dice || [L.die];
+            await LdView.rollAnim(dv);
+            if (L.none) LdView.msg(`${LD_NOTE.roll(actor.name, dv, mine)} · ${mine ? Fun.pick('ldNoMove', 'không đi được') : 'không đi được'}`, mine ? 'err' : 'info');
+            else LdView.msg(LD_NOTE.roll(actor.name, dv, mine) + (mine && g.moves.length > 1 ? ' · chọn ngựa để đi' : ''), (dv.length === 2 ? dv[0] === dv[1] : dv[0] === 6) ? 'ok' : 'info');
+          } else if (L.t === 'move') {
+            const hs = JSON.parse(JSON.stringify(g.horses));
+            hs[L.color][L.h] = L.from; if (L.kick) hs[L.kick.color][L.kick.h] = LdSolo._kickPrev(L);
+            LdView.draw({ ...g, horses: hs }, null);
+            const vic = L.kick && g.seats.find(x => x.color === L.kick.color);
+            await LdView.walk({ ...L, victimName: vic ? (vic.id === me ? 'bạn' : vic.name) : '' });
+            const victim = L.kick && g.seats.find(x => x.color === L.kick.color), hitMe = victim && victim.id === me;
+            if (L.kick) LdView.msg(mine ? Fun.pick('ldKick', 'Đá văng ngựa đối thủ!') : hitMe ? Fun.pick('ldKicked', 'Bị đá về chuồng rồi!') : `${actor.name} đá ngựa của ${victim ? victim.name : ''}`, mine ? 'ok' : hitMe ? 'err' : 'info');
+            else if (L.home) LdView.msg(mine ? Fun.pick('ldHome', 'Về đích một ngựa!') : `${actor.name} về đích một ngựa`, mine ? 'ok' : 'info');
+          }
+        } else if (fresh) {
+          const first = g.seats[g.turn];
+          LdView.msg(first.id === me ? Fun.pick('myTurn', 'Bạn đi trước!') + ' Đổ xúc xắc đi!' : `${first.name} đi trước`, 'info');
+        }
+        this._ldSeq = g.seq; this._ldShown = g;
+        if (this.state !== s) return;          // đã có trạng thái mới hơn, để lần sau vẽ
+        const cur = g.seats[g.turn], myTurn = s.status === 'playing' && cur && cur.id === me;
+        const left = Math.max(0, this._ldClock.ms - (Date.now() - this._ldClock.at));
+        LdView.seats(g, { me, secs: s.status === 'playing' ? Math.ceil(left / 1000) : null });
+        LdView.draw(g, myTurn && g.phase === 'move' ? g.moves : null, (h, die) => this.ldMove(h, die));
+        LdView.usedDice(g);
+        $('#btnLdRoll').disabled = !(myTurn && g.phase === 'roll');
+        $('#btnLdQuit').disabled = s.status !== 'playing' || !mySeat || mySeat.left;
+        if (myTurn && (newEvent || fresh)) {
+          if (g.phase === 'roll') { Sfx.turn(); if (!(L && L.t === 'roll' && L.seat === g.turn)) LdView.msg(Fun.pick('myTurn', 'Tới lượt bạn!') + ' Đổ xúc xắc đi', 'info'); }
+          if (LdSolo.auto) setTimeout(() => { if (this.state === s) { if (g.phase === 'roll') this.ldRoll(); else { const m = LUDO.botMove(g); if (m) this.ldMove(m.h, m.die); } } }, 500);
+          else if (g.phase === 'move' && g.moves.length === 1) setTimeout(() => { if (this.state === s) this.ldMove(g.moves[0].h, g.moves[0].die); }, 650);
+        }
+        if (s.status === 'ended' && this.recorded !== s.id) this.finishLd();
+      };
+      LdView.busy = LdView.busy.then(job, job);
+    }
+    finishLd() {
+      const s = this.state; this.recorded = s.id;
+      const g = s.g, w = g.seats[g.winner], me = g.seats.find(x => x.id === this.me.id), won = s.winner === this.me.id;
+      if (me) Stats.record({ won, words: 0, lang: 'ludo', chain: 0, online: true });
+      won ? Sfx.win() : Sfx.lose();
+      const quick = this.opts.quick;
+      const rank = g.seats.slice().sort((a, b) => (b === w) - (a === w) || LUDO.progress(g, b.color) - LUDO.progress(g, a.color));
+      showResult({
+        art: won ? '🏆' : '🐴', title: won ? Fun.pick('win', 'Bạn thắng!') : (w ? `${w.name} thắng!` : 'Hết ván'),
+        text: rank.map((x, i) => `${i + 1}. ${x.name}: ${LUDO.doneCount(g, x.color)}/${g.goal} ngựa về đích${x.left ? ' (đã rời)' : ''}`).join(' · '),
+        again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); } : () => this.playAgain(),
+        againLabel: quick ? 'Tìm trận mới' : this.againLabel(),
+        closeLabel: quick ? 'Về sảnh' : 'Xem lại bàn cờ',
+        onClose: quick ? () => this.leave() : null,
+      });
+      if (!quick) this.backCountdown();
     }
 
     /* ----- Cờ tướng online: 2 người, chủ phòng giữ ván (và giữ bí mật quân úp) ----- */
@@ -1418,7 +1922,7 @@
       const b = this.state, ps = this.members.slice(0, 2);
       if (ps.length < 2) { $('#btnStartRoom').disabled = false; return toast('Cần đủ 2 người'); }
       const redFirst = Math.random() < .5;
-      const players = ps.map((m, i) => ({ id: m.id, name: m.name, avatar: m.avatar, side: (i === 0) === redFirst ? 1 : -1 }));
+      const players = ps.map((m, i) => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '', side: (i === 0) === redFirst ? 1 : -1 }));
       this.xqGame = XQ.newGame(b.variant);
       this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'xq', variant: b.variant, turnMs: b.turnMs,
         status: 'playing', players, pub: XQ.publicState(this.xqGame), deadline: Date.now() + b.turnMs, winner: null, reason: '', drawOffer: null });
@@ -1478,7 +1982,7 @@
       const myTurn = s.status === 'playing' && me && s.pub.side === me.side;
       this._xqClock = { at: Date.now(), ms: remaining, side: s.pub.side, playing: s.status === 'playing' };
       const secs = Math.max(0, Math.ceil(remaining / 1000));
-      const pl = (p, fallbackSide) => p ? { name: p.name + (p.id === this.me.id ? ' (bạn)' : ''), avatar: p.avatar, side: p.side, clock: s.status === 'playing' && s.pub.side === p.side ? secs : null }
+      const pl = (p, fallbackSide) => p ? { id: p.id, frame: p.frame, name: p.name + (p.id === this.me.id ? ' (bạn)' : ''), avatar: p.avatar, side: p.side, clock: s.status === 'playing' && s.pub.side === p.side ? secs : null }
         : { name: 'Đang chờ…', avatar: '⏳', side: fallbackSide };
       XqView.render(g, { mySide, canMove: !!myTurn, onMove: (f, t) => this.xqMove(f, t) });
       const meBottom = XqView.flipped === (mySide < 0);
@@ -1521,7 +2025,7 @@
       try { await Quiz.load(loadDict); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được câu hỏi'); }
       const b = this.state;
       this.qs = Quiz.make(b.cat, CFG.quizQuestions || 25);
-      const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, score: 0, alive: true }));
+      const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '', score: 0, alive: true }));
       this.setState({ id: Math.random().toString(36).slice(2, 10), game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, shot: null,
         status: 'playing', players, total: this.qs.length, round: -1, phase: 'r', deadline: 0, winner: null });
       this.quizAsk(0); this.startTick();
@@ -1646,6 +2150,15 @@
         if (state.status === 'ended' && this.recorded !== state.id) this.finishXq();
         return;
       }
+      if (state.kind === 'ludo') {
+        if (this.view !== 'ludo') {
+          this.view = 'ludo'; showView('ludo'); $('#ldSetup').hidden = true; $('#ldPlay').hidden = false;
+          $('#ldChat').hidden = false; $('#btnLdNew').hidden = false; $('#btnLdNew').textContent = '🚪 Rời phòng'; $('#btnLdQuit').textContent = '🏳️ Bỏ cuộc';
+          $('#ldChatLog').innerHTML = $('#roomChatLog').innerHTML;
+        }
+        this.renderLd(prev, remaining);
+        return;
+      }
       if (state.kind === 'quiz') {
         if (this.view !== 'quiz') {
           this.view = 'quiz'; showView('quiz'); QuizUI.show('play');
@@ -1684,7 +2197,7 @@
         const done = s.phase === 'q' && s.answered && s.answered.includes(p.id);
         const pk = s.phase === 'r' && s.picks && s.picks[p.id];
         const mark = done ? '<span class="ok">✓</span>' : pk ? `<span class="ok">${pk.goal ? '⚽' : pk.out ? '🟥' : pk.ok ? '✅' : pk.i != null ? '❌' : ''}</span>` : '';
-        return `<li class="${p.id === me ? 'me' : ''} ${!p.alive ? 'out' : ''}">${mark}<span class="av sm">${esc(avatarOf(p))}</span><span class="nm">${esc(p.name)}</span><span class="sc">⚽ ${p.score}${pk && pk.goal ? ' (+1)' : ''}</span></li>`;
+        return `<li class="${p.id === me ? 'me' : ''} ${!p.alive ? 'out' : ''}">${mark}${avH(p, 'sm')}<span class="nm">${esc(p.name)}</span><span class="sc">⚽ ${p.score}${pk && pk.goal ? ' (+1)' : ''}</span></li>`;
       }).join('');
       if (!s.q) return;
       const who = {};
@@ -1698,6 +2211,7 @@
       else QuizUI.timer(0, s.turnMs, false);
       if (s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound) && s.shot) {
         const sh = s.shot, shooter = s.players.find(p => p.id === sh.by);
+        if (s.picks && s.picks[me] && s.picks[me].ok) earn($(`#qAnswers button[data-i="${s.ans}"]`));
         QuizUI.shoot(sh.result, sh.dir, shooter ? avatarOf(shooter) : '⚽', shooter ? shooter.name : '');
         const ans = 'Đáp án: ' + s.q.o[s.ans] + (s.e ? ' · ' + s.e : '');
         if (sh.result === 'goal') {
@@ -1753,7 +2267,7 @@
       const chainChanged = !prev || !prev.chain || prev.chain.length !== s.chain.length;
       if (chainChanged) {
         Play.clearInput();
-        if (last && last.by === me) { Sfx.ok(); Play.msg(Fun.ok(last.word), 'ok'); } else if (prev && prev.status === 'playing') Play.msg('');
+        if (last && last.by === me) { Sfx.ok(); Play.msg(Fun.ok(last.word), 'ok'); earn($('#answerForm')); } else if (prev && prev.status === 'playing') Play.msg('');
       }
       Play.input(!!myTurn, E.tailOf(s.lang, s.currentWord), chainChanged || (prev && E.currentPlayer(prev)?.id !== me));
       if (myTurn && prev && (E.currentPlayer(prev)?.id !== me || chainChanged)) Sfx.turn();
@@ -1808,15 +2322,19 @@
       const cells = [], cap = capOf(s ? s.kind : App.kind);
       for (let i = 0; i < cap; i++) {
         const m = this.members[i];
-        cells.push(m ? `<li><span class="av">${esc(m.avatar || '🐱')}</span><span class="nm">${esc(m.name)}${m.id === this.me.id ? ' (bạn)' : ''}</span>${m.id === hostId ? '<span class="tag">Chủ phòng</span>' : ''}</li>`
+        cells.push(m ? `<li>${avH(m)}<span class="nm">${esc(m.name)}${m.id === this.me.id ? ' (bạn)' : ''}</span>${m.id === hostId ? '<span class="tag">Chủ phòng</span>' : ''}</li>`
           : '<li class="empty"><span class="av">+</span><span class="nm">Đang chờ...</span></li>');
       }
       $('#roomSlots').innerHTML = cells.join('');
-      const quiz = s && s.kind === 'quiz', xq = s && s.kind === 'xq';
+      const quiz = s && s.kind === 'quiz', xq = s && s.kind === 'xq', ld = s && s.kind === 'ludo';
       $('#roomVarRow').hidden = !xq;
+      $('#roomGoalRow').hidden = !ld;
+      $('#roomDiceRow').hidden = !ld;
+      if (ld) { $$('#roomGoal button').forEach(b => b.classList.toggle('active', +b.dataset.g === s.goal)); $('#roomGoal').classList.toggle('readonly', !this.isHost);
+        $$('#roomDiceN button').forEach(b => b.classList.toggle('active', +b.dataset.d === (s.nd || 1))); $('#roomDiceN').classList.toggle('readonly', !this.isHost); }
       if (xq) { $$('#roomVariant button').forEach(b => b.classList.toggle('active', b.dataset.v === s.variant)); $('#roomVariant').classList.toggle('readonly', !this.isHost); }
-      const opts = xq ? (CFG.xqMoveOptions || [30, 60, 120]) : quiz ? (CFG.quizSecondOptions || [10, 15, 20]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
-      const tk = xq ? 'xq' : quiz ? 'q' : 'x';
+      const opts = xq ? (CFG.xqMoveOptions || [30, 60, 120]) : quiz ? (CFG.quizSecondOptions || [10, 15, 20]) : ld ? (CFG.ludoSecondOptions || [15, 20, 30]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
+      const tk = xq ? 'xq' : quiz ? 'q' : ld ? 'ld' : 'x';
       if ($('#roomTime').dataset.kind !== tk) {
         $('#roomTime').dataset.kind = tk;
         $('#roomTime').innerHTML = opts.map(t => `<button data-s="${t}">${t}s</button>`).join('');
@@ -1834,13 +2352,24 @@
         : this.isHost ? (this.members.length < 2 ? 'Gửi mã phòng cho bạn bè, cần ít nhất 2 người.' : 'Mọi người đã sẵn sàng? Bấm Bắt đầu!')
         : (s && s.status === 'playing' ? 'Ván đang diễn ra, bạn sẽ chơi từ ván sau.' : 'Đang chờ chủ phòng bắt đầu...');
     }
+    // ném đồ / sticker
+    sendFx(fx) {
+      const p = { ...fx, from: this.me.id, name: this.me.name };
+      this.send('fx', p); this.onFx(p);
+    }
+    onFx(p) {
+      if (!p || !window.Shop || !Shop.BY_ID[p.item]) return;
+      if (p.type === 'throw' && p.to) Shop.FX.throwItem(p.item, p.from, p.to);
+      else if (p.type === 'sticker') { Shop.FX.stickerPop(p.item, p.from); this.addChat(p.name, '', Shop.FX.stickerHtml(p.item)); }
+    }
+    retrack() { this.me.frame = Auth.user.frame || ''; this.me.avatar = avatarOf(Auth.user); if (this.ch) this.ch.track(this.meta()); }
     chat(text) {
       text = text.trim().slice(0, 200); if (!text) return;
       this.send('chat', { name: this.me.name, text }); this.addChat(this.me.name, text);
     }
-    addChat(name, text) {
-      const html = name ? `<div><b>${esc(name)}</b>${esc(text)}</div>` : `<div class="sys">${esc(text)}</div>`;
-      for (const id of ['#roomChatLog', '#matchChatLog', '#quizChatLog', '#xqChatLog']) {
+    addChat(name, text, rawHtml) {
+      const html = rawHtml ? `<div class="stk-msg"><b>${esc(name)}</b>${rawHtml}</div>` : name ? `<div><b>${esc(name)}</b>${esc(text)}</div>` : `<div class="sys">${esc(text)}</div>`;
+      for (const id of ['#roomChatLog', '#matchChatLog', '#quizChatLog', '#xqChatLog', '#ldChatLog']) {
         const log = $(id); log.insertAdjacentHTML('beforeend', html);
         while (log.children.length > 80) log.firstChild.remove();
         log.scrollTop = log.scrollHeight;
@@ -1861,15 +2390,15 @@
       const { data, error } = await Auth.sb.rpc('get_leaderboard', { p_kind: kind });
       if (error) throw error;
       const rows = data || [];
-      const val = r => kind === 'wins' ? r.wins : kind === 'vi' ? r.best_chain_vi : kind === 'quiz' ? r.best_quiz : r.best_chain_en;
-      const icon = kind === 'wins' ? '🏆' : kind === 'quiz' ? '⚽' : '🔗';
+      const val = r => kind === 'wins' ? r.wins : kind === 'vi' ? r.best_chain_vi : kind === 'quiz' ? r.best_quiz : kind === 'sheep' ? (r.sheep_total || 0) : r.best_chain_en;
+      const icon = kind === 'wins' ? '🏆' : kind === 'quiz' ? '⚽' : kind === 'sheep' ? '🐑' : '🔗';
       const top = [rows[1], rows[0], rows[2]];
       pod.innerHTML = rows.length ? top.map((r, i) => {
         const place = [2, 1, 3][i];
         if (!r) return '<div></div>';
-        return `<div class="p p${place}"><span class="av">${esc(r.avatar || '🐱')}</span><span class="nm">${esc(r.display_name)}</span><span class="score">${icon} ${val(r)}</span><div class="block">${place}</div></div>`;
+        return `<div class="p p${place}"><span class="av ${frameCls(r.frame)}">${esc(r.avatar || '🐱')}</span><span class="nm">${esc(r.display_name)}</span><span class="score">${icon} ${val(r)}</span><div class="block">${place}</div></div>`;
       }).join('') : '';
-      list.innerHTML = rows.length > 3 ? rows.slice(3).map((r, i) => `<li><span class="r">${i + 4}</span><span class="av sm">${esc(r.avatar || '🐱')}</span><span>${esc(r.display_name)}</span><span>${icon} ${val(r)}</span></li>`).join('')
+      list.innerHTML = rows.length > 3 ? rows.slice(3).map((r, i) => `<li><span class="r">${i + 4}</span><span class="av sm ${frameCls(r.frame)}">${esc(r.avatar || '🐱')}</span><span>${esc(r.display_name)}</span><span>${icon} ${val(r)}</span></li>`).join('')
         : (rows.length ? '' : '<li class="empty">Chưa có ai. Hãy là người đầu tiên! (tài khoản khách không được xếp hạng)</li>');
     } catch (e) { list.innerHTML = '<li class="empty">Chưa tải được bảng xếp hạng (đã chạy file schema.sql chưa?)</li>'; }
   }
@@ -1897,10 +2426,25 @@
       ['Chuỗi Việt', Math.max(s.best_chain_vi, Stats.best('vi'))], ['Chuỗi Anh', Math.max(s.best_chain_en, Stats.best('en'))],
       ['Đố vui ⚽', Math.max((s.best_quiz || 0) > 100 ? 0 : (s.best_quiz || 0), Stats.best('quiz'))],
       ['Tỉ lệ thắng', s.games ? Math.round(s.wins / s.games * 100) + '%' : '–'],
+      ['Cừu đang có', '🐑 ' + Shop.Wallet.sheep],
     ].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   }
 
   function helpHtml() {
+    if (App.kind === 'ludo') return `<h3>Cờ cá ngựa</h3>
+      <p>Mỗi người 4 con ngựa trong chuồng. Lần lượt đổ xúc xắc và đi ngựa theo chiều kim đồng hồ, đi hết một vòng rồi vào đường về đích.</p>
+      <ul><li>Đổ được <b>1 hoặc 6</b> mới được xuất ngựa ra ô xuất phát (ô có ngôi sao).</li>
+      <li>Đổ <b>6</b> được đổ thêm một lượt. Đá được ngựa đối thủ hoặc đưa ngựa vào đích cũng được đổ thêm.</li>
+      <li><b>Đá ngựa:</b> đi đúng vào ô có ngựa đối thủ thì ngựa đó về chuồng.</li>
+      <li><b>Không được nhảy qua</b> ngựa khác đang đứng trên đường, không được đứng chồng lên ngựa nhà.</li>
+      <li>Đường về đích có 5 ô đánh số 1 đến 5, rồi vào đích ở giữa bàn. Phải đổ đúng số mới vào đích được.</li>
+      <li>Thể thức <b>Nhanh</b>: về đích 2 ngựa là thắng. <b>Truyền thống</b>: phải về đủ 4 ngựa.</li>
+      <li><b>2 xúc xắc:</b> mỗi viên dùng cho một nước đi riêng (một ngựa đi 2 lần hoặc 2 ngựa khác nhau). Có viên ra 1 hoặc 6 là xuất ngựa được. Ra đôi thì được đổ thêm. Bấm vào ô đích có số để chọn đi bằng viên nào.</li></ul>
+      <h3>Chế độ chơi</h3><ul>
+      <li><b>Chơi với máy:</b> 2 đến 4 người, bạn chọn màu, còn lại là máy.</li>
+      <li><b>Ghép nhanh / Chơi với bạn bè:</b> phòng 2–4 người, mỗi lượt có giới hạn thời gian. Hết giờ máy sẽ tự đi giúp bạn.</li>
+      <li>Bật <b>Tự đi</b> nếu muốn máy đi thay bạn. Có 1 nước đi duy nhất thì ngựa tự chạy.</li></ul>
+      <p class="muted small">Cờ cá ngựa chỉ để chơi cho vui, không tính cừu 🐑.</p>`;
     if (App.kind === 'xq') return `<h3>Cờ tướng</h3>
       <p>Chiếu bí Tướng đối phương để thắng. Đỏ đi trước. Chạm vào quân của bạn để xem các nước đi được (chấm xanh), rồi chạm vào chấm để đi.</p>
       <ul><li>Tướng 帥/將: đi 1 ô ngang dọc trong cung. Hai Tướng không được nhìn mặt nhau trên cùng một cột trống.</li>
@@ -2002,6 +2546,19 @@
 
     // Thanh trên
     $('#btnLeaderboard').onclick = () => openLeaderboard('wins');
+    $('#btnFeedback').onclick = () => Feedback.open();
+    $('#fbForm').onsubmit = e => Feedback.send(e);
+    $('#btnShop').onclick = () => { if (!Auth.user) return openModal('#dlgWelcome'); Shop.open(); };
+    // bấm vào ảnh đại diện bạn bè trong phòng để ném đồ
+    document.addEventListener('click', e => {
+      const r = Room.current; if (!r) return;
+      const st = e.target.closest('[data-sticker]');
+      if (st) { e.preventDefault(); return Shop.stickerMenu(st, id => r.sendFx({ type: 'sticker', item: id })); }
+      const av = e.target.closest('#panel [data-pid]'); if (!av) return;
+      const pid = av.dataset.pid, m = r.members.find(x => x.id === pid);
+      if (!m || pid === r.me.id) return;
+      Shop.throwMenu(av, m.name, id => r.sendFx({ type: 'throw', item: id, to: pid }));
+    });
     $$('#lbTabs button').forEach(b => b.onclick = () => openLeaderboard(b.dataset.lb));
     $('#btnChat').onclick = () => (Net.chatOpen ? Net.closeChat() : Net.openChat());
     $('#btnCloseChat').onclick = () => Net.closeChat();
@@ -2057,6 +2614,30 @@
         toast(Fun.on() ? `Đã ghi nhận "${r.word}" rồi nha ${Math.random() < .5 ? 'ní' : 'fen'} 📝 Cảm ơn nhiều!` : `Đã ghi nhận "${r.word}". Cảm ơn bạn!`, 3500);
       } catch (e) { toast('Chưa gửi được, thử lại sau nhé (đã chạy schema.sql mới chưa?)', 4000); }
     };
+
+    // Cờ cá ngựa
+    $('#btnLdStart').onclick = () => LdSolo.start();
+    $('#btnLdRoll').onclick = () => { const r = Room.current; if (r && r.view === 'ludo') r.ldRoll(); else LdSolo.roll(); };
+    $('#btnLdAuto').onclick = () => { LdSolo.toggleAuto(); const r = Room.current; if (r && r.view === 'ludo' && r.state) r.renderLd(r.state, r._ldClock ? r._ldClock.ms - (Date.now() - r._ldClock.at) : 0); };
+    $('#btnLdQuit').onclick = () => { const r = Room.current; if (r && r.view === 'ludo') { if (confirm('Bỏ cuộc ván này? Ngựa của bạn sẽ rút khỏi bàn.')) r.giveUp(); } else LdSolo.quit(); };
+    $('#btnLdNew').onclick = () => { const r = Room.current; if (r && r.view === 'ludo') { if (confirm('Rời phòng?')) r.leave(); } else LdSolo.ready(); };
+    $$('#roomDiceN button').forEach(b => b.onclick = () => {
+      const r = Room.current; if (!r) return;
+      if (!r.isHost) return toast('Chỉ chủ phòng được đổi cài đặt');
+      store.set('hp_ld_d', +b.dataset.d); r.hostSettings({ nd: +b.dataset.d });
+    });
+    $$('#roomGoal button').forEach(b => b.onclick = () => {
+      const r = Room.current; if (!r) return;
+      if (!r.isHost) return toast('Chỉ chủ phòng được đổi cài đặt');
+      store.set('hp_ld_g', +b.dataset.g); r.hostSettings({ goal: +b.dataset.g });
+    });
+    // đồng hồ lượt cá ngựa
+    setInterval(() => {
+      const r = Room.current, el = $('[data-ldclock]');
+      if (!r || r.view !== 'ludo' || !r._ldClock || !el) return;
+      const sec = Math.max(0, Math.ceil((r._ldClock.ms - (Date.now() - r._ldClock.at)) / 1000));
+      el.textContent = sec + 's'; el.classList.toggle('low', sec <= 5);
+    }, 250);
 
     // Cờ tướng
     $('#btnXqStart').onclick = () => XqSolo.start();
@@ -2141,7 +2722,9 @@
       if (Auth.user && Auth.user.isGuest && !confirm('Tài khoản khách sẽ mất toàn bộ tiến trình. Thoát?')) return;
       closeModal('#dlgProfile'); closeModal('#dlgSettings');
       if (Room.current) Room.current.leave(true); Quick.leaveQueue(); setBusy(null);
-      Net.stop(); await Auth.signOut(); refreshUserUI(); setMode('solo'); openModal('#dlgWelcome');
+      await Shop.Wallet.flush(); Net.stop(); await Auth.signOut();
+      Object.assign(Shop.Wallet, { sheep: 0, items: new Set(), frame: '', loaded: false }); Shop.Wallet.ui();
+      refreshUserUI(); setMode('solo'); openModal('#dlgWelcome');
     };
     $('#btnSignOut').onclick = signOut; $('#btnSignOut2').onclick = signOut;
 
@@ -2150,14 +2733,58 @@
       if (m && Auth.user && (!Room.current || Room.current.code !== m[1])) Room.join(m[1]);
     });
     window.addEventListener('beforeunload', () => { if (Room.current) Room.current.leave(true); Quick.leaveQueue(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) Shop.Wallet.flush(); });
   }
 
   function afterLogin() {
     refreshUserUI();
+    Shop.Wallet.load().then(() => { refreshUserUI(); Net.retrack(); });
     Net.start();
     const m = location.hash.match(/^#\/phong\/(\d{5})$/);
     if (m) Room.join(m[1]);
   }
+
+  /* ================= Góp ý: gửi về email chủ web (FormSubmit) + lưu bảng feedback trên Supabase ================= */
+  const Feedback = {
+    open() {
+      $('#fbName').value = Auth.user ? Auth.user.name : '';
+      $('#fbMsg').value = ''; $('#fbStatus').textContent = '';
+      openModal('#dlgFeedback'); setTimeout(() => $('#fbMsg').focus(), 60);
+    },
+    async send(e) {
+      e.preventDefault();
+      const msg = $('#fbMsg').value.trim();
+      if (msg.length < 5) return toast('Bạn viết thêm chút nữa nha (ít nhất 5 ký tự)');
+      const last = store.get('hp_fb_at', 0);
+      if (Date.now() - last < 30000) return toast('Bạn vừa gửi rồi, chờ 30 giây nhé');
+      const data = {
+        _subject: `[Tieu Cuu] ${$('#fbType').value} từ ${$('#fbName').value || 'Ẩn danh'}`,
+        loai: $('#fbType').value, ten: $('#fbName').value.slice(0, 40), lien_he: $('#fbContact').value.slice(0, 80),
+        noi_dung: msg.slice(0, 2000), game: App.game.name, che_do: App.mode, trang: location.href,
+        thiet_bi: navigator.userAgent.slice(0, 200), luc: new Date().toLocaleString('vi-VN'), _template: 'table', _captcha: 'false',
+      };
+      const btn = $('#fbSend'); btn.disabled = true; $('#fbStatus').textContent = 'Đang gửi...';
+      let ok = false;
+      if (CFG.feedbackEmail) {
+        try {
+          const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(CFG.feedbackEmail), {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) });
+          ok = r.ok;
+        } catch (err) { console.warn('FormSubmit', err); }
+      }
+      if (ONLINE && Auth.sb) {
+        try {
+          const { error } = await Auth.sb.from('feedback').insert({ kind: data.loai, name: data.ten || null, contact: data.lien_he || null, message: data.noi_dung, game: data.game, device: data.thiet_bi });
+          if (!error) ok = true;
+        } catch (err) { console.warn('feedback', err); }
+      }
+      btn.disabled = false;
+      if (!ok) { $('#fbStatus').textContent = 'Chưa gửi được, bạn thử lại sau nhé.'; return; }
+      store.set('hp_fb_at', Date.now());
+      closeModal('#dlgFeedback');
+      toast(Fun.on() ? `Cảm ơn ${Math.random() < .5 ? 'ní' : 'fen'} nhiều nha 💌 Mình sẽ đọc hết!` : 'Cảm ơn bạn đã góp ý! 💌', 3500);
+    },
+  };
 
   /* ================= Cài app (PWA) ================= */
   const Install = {
@@ -2192,6 +2819,8 @@
 
   async function main() {
     Settings.apply();
+    Shop.init({ Auth, ONLINE, store, toast, Sfx, esc, avatarOf, openModal, closeModal,
+      onFrameChange: () => { refreshUserUI(); Net.retrack(); if (Room.current) Room.current.retrack(); } });
     bind();
     Install.init();
     setGame(App.game.id);
@@ -2202,6 +2831,6 @@
     if (Auth.user) afterLogin(); else openModal('#dlgWelcome');
   }
 
-  window.__hp = { XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
+  window.__hp = { LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();

@@ -16,5 +16,8 @@ window.APP_CONFIG = {
   quizSeconds: 10,
   backToRoomSeconds: 8,          // hết ván trong phòng bạn bè, sau bấy nhiêu giây cả phòng tự về phòng chờ
   xqMoveSeconds: 60,             // cờ tướng online: thời gian mặc định mỗi nước
-  xqMoveOptions: [30, 60, 120],  // các lựa chọn thời gian mỗi nước               // thời gian mỗi câu đố vui (chơi đơn; phòng online do chủ phòng chọn)
+  xqMoveOptions: [30, 60, 120],  // các lựa chọn thời gian mỗi nước
+  ludoSeconds: 20,               // cờ cá ngựa online: thời gian mỗi lượt (hết giờ máy đi giúp)
+  ludoSecondOptions: [15, 20, 30],
+  feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong
 };

@@ -1,7 +1,7 @@
 /*
  * Danh sách game trên web. Thêm game mới: thêm một mục vào GAMES.
  * ready: false  -> hiện nhãn "Sắp ra mắt".
- * kind: 'chain' (nối từ) | 'quiz' (đố vui).  theme: bộ màu trong style.css (body[data-game=...]).
+ * kind: 'chain' (nối từ) | 'quiz' (đố vui) | 'xq' (cờ tướng) | 'ludo' (cờ cá ngựa).  theme: bộ màu trong style.css (body[data-game=...]).
  */
 (function () {
   const tile = (bg, shade, inner) =>
@@ -28,6 +28,11 @@
       id: 'co-tuong', kind: 'xq', theme: 'xq', ready: true,
       name: 'Cờ tướng · Cờ úp', short: 'Cờ tướng', tag: '1–2 người',
       icon: `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="41" rx="12" fill="#b42328"/><rect x="2" y="2" width="44" height="40" rx="12" fill="#e5484d"/><rect x="8" y="5" width="32" height="7" rx="3.5" fill="#fff" opacity=".22"/><circle cx="24" cy="23" r="13" fill="#fbe7c3" stroke="#c9a46a" stroke-width="2"/><circle cx="24" cy="23" r="10" fill="none" stroke="#c62828" stroke-width="1.5"/><text x="24" y="29" text-anchor="middle" font-family="KaiTi,STKaiti,serif" font-weight="900" font-size="16" fill="#c62828">帥</text></svg>`,
+    },
+    {
+      id: 'ca-ngua', kind: 'ludo', theme: 'ludo', ready: true,
+      name: 'Cờ cá ngựa', short: 'Cá ngựa', tag: '1–4 người',
+      icon: tile('#7c5cff', '#5536d6', '<rect x="9" y="9" width="12" height="12" rx="3" fill="#ff4d6d"/><rect x="27" y="9" width="12" height="12" rx="3" fill="#2ec27e"/><rect x="9" y="25" width="12" height="12" rx="3" fill="#3d8bff"/><rect x="27" y="25" width="12" height="12" rx="3" fill="#ffc233"/><rect x="19" y="19" width="10" height="10" rx="2.5" fill="#fff"/><circle cx="24" cy="24" r="1.8" fill="#5536d6"/>'),
     },
     {
       id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',

@@ -19,6 +19,13 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists avatar text not null default '🐱';
 alter table public.profiles add column if not exists best_quiz int not null default 0;
+-- Cừu 🐑 và cửa hàng
+alter table public.profiles add column if not exists sheep       int    not null default 0;     -- số cừu đang có
+alter table public.profiles add column if not exists sheep_total int    not null default 0;     -- tổng cừu đã kiếm được
+alter table public.profiles add column if not exists sheep_day   date;
+alter table public.profiles add column if not exists sheep_today int    not null default 0;
+alter table public.profiles add column if not exists items       text[] not null default '{}'; -- đồ đã mua
+alter table public.profiles add column if not exists frame       text   not null default '';   -- khung ảnh đang dùng
 -- Đố vui đổi từ "điểm" sang "bàn thắng": xoá kỷ lục kiểu cũ (chạy lại nhiều lần cũng không sao)
 update public.profiles set best_quiz = 0 where best_quiz > 100;
 
@@ -79,19 +86,82 @@ end $$;
 revoke execute on function public.record_game(boolean, int, text, int, boolean) from public, anon;
 grant execute on function public.record_game(boolean, int, text, int, boolean) to authenticated;
 
+-- ---------- Cừu 🐑 & cửa hàng ----------
+-- Giá vật phẩm (phải giống danh sách trong js/shop.js). Thêm món mới: thêm 1 dòng ở đây và trong shop.js.
+create or replace function public.item_price(p_item text)
+returns int language sql immutable set search_path = '' as $$
+  select case p_item
+    when 't_heart' then 0 when 't_banana' then 100 when 't_tomato' then 100 when 't_rose' then 120 when 't_egg' then 120
+    when 't_kiss' then 150 when 't_slipper' then 150 when 't_water' then 150 when 't_ghost' then 180 when 't_hammer' then 200
+    when 't_cake' then 200 when 't_firework' then 250
+    when 's_hi' then 0 when 's_haha' then 0 when 's_ga' then 100 when 's_ez' then 100 when 's_fire' then 100 when 's_cry' then 100
+    when 's_clown' then 120 when 's_pray' then 120 when 's_shock' then 120 when 's_wait' then 120
+    when 's_via' then 150 when 's_quiet' then 150 when 's_salute' then 150 when 's_sheep' then 200
+    when 'f_candy' then 150 when 'f_mint' then 150 when 'f_sakura' then 200 when 'f_ice' then 250 when 'f_neon' then 300
+    when 'f_fire' then 300 when 'f_rainbow' then 350 when 'f_wool' then 400 when 'f_angel' then 450 when 'f_crown' then 500
+    else null end;
+$$;
+
+-- Cộng cừu (mỗi câu đúng 2 cừu). Giới hạn 100 cừu mỗi lần gửi và 3000 cừu mỗi ngày để chống gian lận.
+create or replace function public.earn_sheep(p_n int)
+returns int language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); add int; bal int;
+begin
+  if uid is null then return 0; end if;
+  p_n := greatest(0, least(coalesce(p_n, 0), 100));
+  update public.profiles set sheep_today = 0, sheep_day = current_date
+    where id = uid and (sheep_day is distinct from current_date);
+  select least(p_n, greatest(0, 3000 - sheep_today)) into add from public.profiles where id = uid;
+  update public.profiles set sheep = sheep + coalesce(add, 0), sheep_total = sheep_total + coalesce(add, 0), sheep_today = sheep_today + coalesce(add, 0)
+    where id = uid returning sheep into bal;
+  return coalesce(bal, 0);
+end $$;
+
+-- Mua vật phẩm: trừ cừu trên máy chủ, trả về số cừu còn lại
+create or replace function public.buy_item(p_item text)
+returns int language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); price int := public.item_price(p_item); bal int;
+begin
+  if uid is null then raise exception 'Chưa đăng nhập'; end if;
+  if price is null then raise exception 'Vật phẩm không tồn tại'; end if;
+  update public.profiles set sheep = sheep - price, items = array_append(items, p_item)
+    where id = uid and sheep >= price and not (p_item = any(items))
+    returning sheep into bal;
+  if bal is null then raise exception 'Không đủ cừu hoặc đã có món này'; end if;
+  return bal;
+end $$;
+
+-- Đeo khung ảnh đại diện ('' = gỡ khung)
+create or replace function public.equip_frame(p_item text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then return; end if;
+  if coalesce(p_item, '') = '' then update public.profiles set frame = '' where id = uid; return; end if;
+  if left(p_item, 2) <> 'f_' or public.item_price(p_item) is null then raise exception 'Khung không tồn tại'; end if;
+  update public.profiles set frame = p_item where id = uid and (p_item = any(items) or public.item_price(p_item) = 0);
+end $$;
+
+revoke execute on function public.earn_sheep(int) from public, anon;
+revoke execute on function public.buy_item(text) from public, anon;
+revoke execute on function public.equip_frame(text) from public, anon;
+grant execute on function public.earn_sheep(int) to authenticated;
+grant execute on function public.buy_item(text) to authenticated;
+grant execute on function public.equip_frame(text) to authenticated;
+
 -- ---------- Bảng xếp hạng (không tính tài khoản khách) ----------
--- p_kind: 'wins' (trận thắng online) | 'vi' | 'en' (kỷ lục chuỗi chơi đơn) | 'quiz' (điểm đố vui cao nhất)
+-- p_kind: 'wins' (trận thắng online) | 'vi' | 'en' (kỷ lục chuỗi chơi đơn) | 'quiz' (bàn thắng đố vui) | 'sheep' (tổng cừu kiếm được)
 drop function if exists public.get_leaderboard();
 drop function if exists public.get_leaderboard(text);
 create function public.get_leaderboard(p_kind text default 'wins')
-returns table (display_name text, avatar text, wins int, games int, best_chain_vi int, best_chain_en int, best_quiz int)
+returns table (display_name text, avatar text, wins int, games int, best_chain_vi int, best_chain_en int, best_quiz int, frame text, sheep_total int)
 language sql stable security definer set search_path = '' as $$
-  select p.display_name, p.avatar, p.wins, p.games, p.best_chain_vi, p.best_chain_en, p.best_quiz
+  select p.display_name, p.avatar, p.wins, p.games, p.best_chain_vi, p.best_chain_en, p.best_quiz, p.frame, p.sheep_total
   from public.profiles p
   join auth.users u on u.id = p.id
   where coalesce(u.is_anonymous, false) = false
-    and case p_kind when 'vi' then p.best_chain_vi > 0 when 'en' then p.best_chain_en > 0 when 'quiz' then p.best_quiz > 0 else p.wins > 0 end
-  order by case p_kind when 'vi' then p.best_chain_vi when 'en' then p.best_chain_en when 'quiz' then p.best_quiz else p.wins end desc,
+    and case p_kind when 'vi' then p.best_chain_vi > 0 when 'en' then p.best_chain_en > 0 when 'quiz' then p.best_quiz > 0 when 'sheep' then p.sheep_total > 0 else p.wins > 0 end
+  order by case p_kind when 'vi' then p.best_chain_vi when 'en' then p.best_chain_en when 'quiz' then p.best_quiz when 'sheep' then p.sheep_total else p.wins end desc,
            p.games asc
   limit 20;
 $$;
@@ -140,3 +210,20 @@ alter table public.word_reports enable row level security;
 drop policy if exists "Người chơi gửi báo cáo từ" on public.word_reports;
 create policy "Người chơi gửi báo cáo từ" on public.word_reports
   for insert to authenticated with check ((select auth.uid()) = user_id);
+
+-- ---------- Góp ý của người chơi ----------
+-- Xem trong Supabase: Table Editor > feedback. (Nếu điền feedbackEmail trong config.js thì góp ý còn được gửi về email.)
+create table if not exists public.feedback (
+  id         bigint generated always as identity primary key,
+  kind       text check (char_length(kind) <= 40),
+  name       text check (char_length(name) <= 40),
+  contact    text check (char_length(contact) <= 80),
+  message    text not null check (char_length(message) between 1 and 2000),
+  game       text check (char_length(game) <= 60),
+  device     text check (char_length(device) <= 200),
+  user_id    uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+drop policy if exists "Ai cũng gửi được góp ý" on public.feedback;
+create policy "Ai cũng gửi được góp ý" on public.feedback for insert to anon, authenticated with check (true);
