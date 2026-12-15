@@ -3555,20 +3555,26 @@
         thiet_bi: navigator.userAgent.slice(0, 200), luc: new Date().toLocaleString('vi-VN'), _template: 'table', _captcha: 'false',
       };
       const btn = $('#fbSend'); btn.disabled = true; $('#fbStatus').textContent = 'Đang gửi...';
-      let ok = false;
-      if (CFG.feedbackEmail) {
+      // gửi song song email (FormSubmit) + lưu Supabase; cái nào xong trước báo thành công luôn, không bắt chờ
+      const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(false), ms))]);
+      const mail = !CFG.feedbackEmail ? Promise.resolve(false) : (async () => {
         try {
           const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(CFG.feedbackEmail), {
             method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) });
-          ok = r.ok;
-        } catch (err) { console.warn('FormSubmit', err); }
-      }
-      if (ONLINE && Auth.sb) {
+          const j = await r.json().catch(() => ({}));
+          // FormSubmit trả success:"false" khi email chưa bấm kích hoạt (Activate)
+          if (String(j.success) !== 'true') { console.warn('FormSubmit chưa gửi được:', j.message || r.status); return false; }
+          return true;
+        } catch (err) { console.warn('FormSubmit', err); return false; }
+      })();
+      const db = !(ONLINE && Auth.sb) ? Promise.resolve(false) : (async () => {
         try {
           const { error } = await Auth.sb.from('feedback').insert({ kind: data.loai, name: data.ten || null, contact: data.lien_he || null, message: data.noi_dung, game: data.game, device: data.thiet_bi });
-          if (!error) ok = true;
-        } catch (err) { console.warn('feedback', err); }
-      }
+          return !error;
+        } catch (err) { console.warn('feedback', err); return false; }
+      })();
+      const firstOk = new Promise(res => { let n = 0; const done = v => { if (v) res(true); else if (++n === 2) res(false); }; mail.then(done); db.then(done); });
+      const ok = await withTimeout(firstOk, 8000);
       btn.disabled = false;
       if (!ok) { $('#fbStatus').textContent = 'Chưa gửi được, bạn thử lại sau nhé.'; return; }
       store.set('hp_fb_at', Date.now());
