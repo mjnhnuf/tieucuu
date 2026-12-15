@@ -1,10 +1,11 @@
 # Tieu Cuu – Web nhiều game, bắt đầu với Nối từ
 
-Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 6 game:
+Web game giao diện hồng, chạy tốt trên máy tính và điện thoại. Hiện có 7 game:
 
 - **Nối từ Tiếng Việt**: dùng từ ghép 2 tiếng. Ví dụ học sinh → sinh viên.
 - **Cờ tướng · Cờ úp**: chơi với máy ở 3 mức Bình thường, Khó, Cao thủ, hoặc 2 người một phòng online.
 - **Cờ tỷ phú**: 2–4 người, bàn 32 ô địa danh Việt Nam, 16 thẻ Cơ hội + 16 thẻ Khí vận. Thắng khi độc quyền 1 dãy, sở hữu đủ 4 khu du lịch, hoặc các đối thủ phá sản (hết 30 vòng thì người giàu nhất thắng).
+- **Đoán Ai** (kiểu Guess Who): 1–2 người. Kho 1500 nhân vật chibi tự tạo, sinh bằng code trong `js/guesswho.js` (không cần file ảnh). Mỗi ván bốc 20/24/30 người, hỏi Có/Không về ngoại hình, lật thẻ loại trừ, chốt đoán đúng thì thắng, sai thì thua. Chơi với máy (Dễ/Khó) hoặc phòng online 2 người.
 - **Cờ cá ngựa**: 2–4 người, chơi với máy hoặc online. Luật Việt Nam: đi ngược chiều kim đồng hồ, đổ 1 hoặc 6 mới xuất ngựa, đá ngựa, không nhảy qua ngựa khác. Thể thức Nhanh (về 2 ngựa) hoặc Truyền thống (về 4 ngựa). Chọn chơi 1 hoặc 2 xúc xắc (2 xúc xắc: mỗi viên đi 1 nước, ra đôi được đổ thêm).
 - **Đố vui** (đá phạt đền): trắc nghiệm 4 đáp án, 25 câu mỗi ván, 10 giây mỗi câu. Ai trả lời đúng nhanh nhất thì sút vào lưới (+1 bàn). Ai trả lời sớm nhất mà sai thì bị thủ môn bắt bóng và bị loại. Có 10 chủ đề (xem mục Đố vui bên dưới).
 - **Nối từ Tiếng Anh**: dùng từ có nghĩa, kèm **phiên âm và nghĩa tiếng Việt**, có loa để nghe đọc. Các từ vô nghĩa (ya, po, pu…) không được chấp nhận.

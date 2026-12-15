@@ -21,5 +21,7 @@ window.APP_CONFIG = {
   ludoSecondOptions: [15, 20, 30],
   tpSeconds: 30,                 // cờ tỷ phú online: thời gian mỗi lượt (hết giờ máy làm giúp)
   tpSecondOptions: [20, 30, 45],
+  gwSeconds: 45,                  // Đoán Ai: thời gian mỗi lượt (giây)
+  gwSecondOptions: [30, 45, 60],
   feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong
 };

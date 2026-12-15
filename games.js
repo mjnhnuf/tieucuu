@@ -1,7 +1,7 @@
 /*
  * Danh sách game trên web. Thêm game mới: thêm một mục vào GAMES.
  * ready: false  -> hiện nhãn "Sắp ra mắt".
- * kind: 'chain' (nối từ) | 'quiz' (đố vui) | 'xq' (cờ tướng) | 'ludo' (cờ cá ngựa).  theme: bộ màu trong style.css (body[data-game=...]).
+ * kind: 'chain' (nối từ) | 'quiz' (đố vui) | 'xq' (cờ tướng) | 'ludo' (cờ cá ngựa) | 'tp' (cờ tỷ phú) | 'gw' (Đoán Ai).  theme: bộ màu trong style.css (body[data-game=...]).
  */
 (function () {
   const tile = (bg, shade, inner) =>
@@ -38,6 +38,11 @@
       id: 'ty-phu', kind: 'tp', theme: 'tp', ready: true,
       name: 'Cờ tỷ phú', short: 'Cờ tỷ phú', tag: '1–4 người',
       icon: tile('#c9302c', '#8e1c18', '<rect x="10" y="9" width="28" height="28" rx="4" fill="#fbf1dc"/><rect x="15" y="14" width="18" height="18" rx="2" fill="#c9302c"/><text x="24" y="28.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="13" fill="#ffd34d">$</text><rect x="10" y="9" width="6" height="6" fill="#2e9e4f"/><rect x="32" y="31" width="6" height="6" fill="#1e6fd9"/>'),
+    },
+    {
+      id: 'doan-ai', kind: 'gw', theme: 'gw', ready: true,
+      name: 'Đoán Ai', short: 'Đoán Ai', tag: '1–2 người',
+      icon: tile('#ff8fb8', '#e2508f', '<rect x="9" y="11" width="13" height="16" rx="3" fill="#fff"/><rect x="26" y="11" width="13" height="16" rx="3" fill="#fff" opacity=".55"/><circle cx="15.5" cy="18" r="4" fill="#ffd6b8"/><path d="M11.5 17 Q15.5 11 19.5 17" fill="#4b2a3a"/><circle cx="32.5" cy="18" r="4" fill="#ffd6b8" opacity=".7"/><text x="24" y="40" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="12" fill="#fff">?</text>'),
     },
     {
       id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',

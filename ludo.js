@@ -2,10 +2,12 @@
  *
  * Luật:
  *  - Mỗi người 4 ngựa, 1 xúc xắc. Đổ 1 hoặc 6 mới được xuất ngựa ra ô xuất phát.
- *  - Đổ 6 hoặc đá được ngựa đối thủ thì được đổ thêm một lượt.
+ *  - Đổ 1 hoặc 6, đá được ngựa đối thủ hoặc lên tới đích thì được đổ thêm một lượt.
  *  - Không được nhảy qua ngựa khác trên đường đi (bị cản). Không được đứng chồng lên ngựa nhà.
  *  - Đi đúng vào ô có ngựa đối thủ là "đá", ngựa đó về chuồng. Xuất ngựa ra mà ô xuất phát có ngựa đối thủ cũng đá luôn.
- *  - Đi hết 1 vòng (51 ô) thì vào đường về đích 5 ô, rồi vào đích. Phải đổ đúng số mới vào được.
+ *  - Đi hết 1 vòng phải dừng ĐÚNG ở chân cầu thang (ô ngay trước đường về đích), dư số thì không đi được.
+ *  - Lên cầu thang: đứng ở bậc k (chân = 0) đổ ra d > k thì lên thẳng bậc d (bậc 6 là đích), không vượt qua ngựa nhà.
+ *    Ví dụ ở chân đổ 3 lên bậc 3; ở bậc 3 phải đổ 4, 5 hoặc 6 mới lên tiếp.
  *  - Ai đưa đủ số ngựa về đích (4, hoặc 2 nếu chơi nhanh) trước là thắng.
  *  - Chơi 2 xúc xắc: mỗi viên dùng riêng cho một nước đi (cùng một ngựa hoặc hai ngựa khác nhau).
  *    Có viên ra 1 hoặc 6 thì được xuất ngựa. Đổ ra đôi (hai viên bằng nhau) thì được đổ thêm.
@@ -98,8 +100,13 @@
         out.push({ h, from: -1, to: 0, kick: occ || null });
         continue;
       }
-      const to = p + die;
-      if (to > FINISH) continue;
+      let to;
+      if (p < LAST_TRACK) { to = p + die; if (to > LAST_TRACK) continue; }   // phải dừng đúng chân cầu thang
+      else {
+        const step = p - LAST_TRACK;                // 0 = chân cầu thang, 1..5 bậc, 6 = đích
+        if (die <= step) continue;
+        to = LAST_TRACK + die;
+      }
       // không được nhảy qua ngựa khác trên đường
       let blocked = false;
       for (let k = p + 1; k < to; k++) {
@@ -140,7 +147,7 @@
   // hết lượt: được đổ thêm (ra 6 / ra đôi / vừa đá / vừa về đích) hoặc chuyển người
   function endTurn(g) {
     const d = g.dice || [];
-    const again = g.bonus || (g.nd === 1 ? d[0] === 6 : d.length === 2 && d[0] === d[1]);
+    const again = g.bonus || (g.nd === 1 ? d[0] === 6 || d[0] === 1 : d.length === 2 && d[0] === d[1]);
     if (again) { g.phase = 'roll'; g.dice = null; g.left = []; g.moves = []; g.bonus = false; }
     else nextTurn(g);
   }

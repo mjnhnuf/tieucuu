@@ -284,7 +284,15 @@
       const grid = document.getElementById('shopGrid');
       grid.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
         const it = BY_ID[b.dataset.buy];
-        if (Wallet.sheep < it.price) return A.toast(`Cần ${it.price} 🐑, bạn còn thiếu ${it.price - Wallet.sheep} 🐑. Trả lời đúng để kiếm thêm nha!`, 3200);
+        if (Wallet.sheep < it.price) {   // báo ngay tại món đồ (thông báo nổi bị hộp cửa hàng che mất)
+          const card = b.closest('.shop-item'); let note = card.querySelector('.poor-note');
+          if (!note) { note = document.createElement('small'); note.className = 'poor-note'; card.appendChild(note); }
+          note.textContent = `Không đủ cừu · thiếu ${it.price - Wallet.sheep} 🐑`;
+          b.textContent = 'Không đủ 🐑'; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+          A.Sfx && A.Sfx.bad && A.Sfx.bad();
+          clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = `${it.price} 🐑`; b.classList.remove('shake'); note.remove(); }, 2600);
+          return;
+        }
         if (!confirm(`Mua "${it.name}" với giá ${it.price} 🐑?`)) return;
         b.disabled = true;
         if (await Wallet.buy(it.id)) { A.Sfx && A.Sfx.tone([523, 659, 784, 1046], .1, 'triangle', .07); A.toast(`Đã mua ${it.e} ${it.name}!`); if (it.kind === 'frame') await Wallet.equip(it.id); }

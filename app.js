@@ -149,10 +149,11 @@
     otherTurn: ['{who} đang nghĩ… 🤔', 'Chờ {who} nha {n} ⏳', '{who} đang vắt óc 🧠', 'Coi {who} xử lý sao nè 👀'],
     matchFound: ['Có kèo rồi {n} ơi ⚔️', 'Tìm được đối thủ rồi {n} 🔥', 'Vào trận thôi {n} 🎮', 'Đối thủ tới rồi {n}, chiến! ⚔️'],
     searching: ['Đang lùng đối thủ cho {n}', 'Đang kiếm kèo cho {n}', 'Đang gọi đồng bọn cho {n}', 'Chờ xíu nha {n}, đang tìm người'],
+    gwFlip: ['Lật úp mấy thẻ sai đi {n} 🃏', 'Loại bớt người đi {n} ơi ✂️', 'Thám tử {n} vào việc 🕵️', 'Gần ra rồi đó {n} 🔍', 'Lật lẹ lẹ nha {n} 👀', 'Suy luận đỉnh đó {n} 🧠', 'Ai không khớp thì cho nghỉ nha {n} 👋'],
     tpBuy: ['Chốt đơn! Đã mua', 'Đất này của ní rồi:', 'Xuống tiền mua luôn', 'Đầu tư đỉnh, đã mua'],
     tpJail: ['Vào tù bóc lịch nha {n} 🚔', 'Đi tù rồi {n} ơi 😭', 'Bị còng tay rồi {n} 👮'],
     tpRich: ['Giàu nứt đố đổ vách luôn {n} 💰', 'Đại gia đây rồi {n} 😎'],
-    ldSix: ['Lục lục! Đổ thêm phát nữa {n} 🎲', 'Ra 6 rồi {n} ơi, đỏ quá 🔥', 'Tay thơm ghê {n}, được đổ tiếp 🍀', '6 nè {n}, xuất quân thôi 🐴'],
+    ldSix: ['Đổ thêm phát nữa {n} 🎲', 'Đỏ quá {n} ơi 🔥', 'Tay thơm ghê {n}, được đổ tiếp 🍀', 'Xuất quân thôi {n} 🐴', 'Hên dữ {n}, đổ tiếp đi 🍀'],
     ldKick: ['Đá văng ngựa nó về chuồng luôn {n} 🐴💨', 'Một cước bay màu {n} ơi 🦵', 'Về chuồng đi bạn ơi, {n} đá đẹp quá 😎', 'Đá như Messi luôn {n} ⚽'],
     ldKickFx: ['Về chuồng đi cưng 🦶💨', 'Bay màu luôn {n} ơi 💨', 'Đá phát lên trời 🚀', 'Bye bye ngựa nhỏ 👋', 'Ối dồi ôi, về nhà làm lại 🏠',
       'Một cước tiễn vong 😵', 'Đứng sai chỗ rồi {n} ơi 🤭', 'Cú sút như Ronaldo ⚽', 'Bị hất cẳng rồi 🫣', 'Thôi về chuồng ăn cỏ đi 🌾',
@@ -343,7 +344,7 @@
     document.body.dataset.game = g.theme;
     $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name;
     renderGameLists();
-    $('#modeTabs [data-mode="solo"]').textContent = g.kind === 'xq' || g.kind === 'ludo' || g.kind === 'tp' ? 'Chơi với máy' : 'Chơi đơn';
+    $('#modeTabs [data-mode="solo"]').textContent = g.kind === 'xq' || g.kind === 'ludo' || g.kind === 'tp' || g.kind === 'gw' ? 'Chơi với máy' : 'Chơi đơn';
     if (g.lang) loadDict(g.lang).catch(() => {});
     else if (g.kind === 'quiz') Quiz.load(loadDict).catch(() => {});
     if (!App.busy) setMode(App.mode);
@@ -357,10 +358,11 @@
     if (App.busy) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
     App.mode = mode;
     $$('#modeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-    Solo.stop(); QuizSolo.stop(); XqSolo.stop(); LdSolo.stop(); TpSolo.stop();
+    Solo.stop(); QuizSolo.stop(); XqSolo.stop(); LdSolo.stop(); TpSolo.stop(); GwSolo.stop();
     if (mode === 'solo') {
       if (App.kind === 'xq') XqSolo.ready();
       else if (App.kind === 'tp') TpSolo.ready();
+      else if (App.kind === 'gw') GwSolo.ready();
       else if (App.kind === 'ludo') LdSolo.ready();
       else if (App.kind === 'quiz') { showView('quiz'); QuizSolo.ready(); }
       else { showView('play'); Solo.ready(); }
@@ -678,14 +680,18 @@
       else Sfx.tone([440, 330], .14, 'sine', .08);
     },
     // result: 'goal' | 'save' | 'miss'; dir: 'left' | 'right' (hướng bóng)
-    shoot(result, dir, avatar, name) {
+    // done(): gọi khi bóng tới khung thành, lúc đó mới công bố đúng / sai
+    shoot(result, dir, avatar, name, done) {
       const p = $('#pitch');
-      clearTimeout(this._bannerT);
+      clearTimeout(this._bannerT); clearTimeout(this._doneT);
       $('#pitchBanner').textContent = '';
+      let fired = false;
+      const arrive = () => { if (fired) return; fired = true; clearTimeout(this._doneT); this.banner(result); done && done(); };
+      this._doneT = setTimeout(arrive, 2600);      // phòng khi hoạt cảnh không chạy (tab ẩn…)
       if (this.pitch3d) {
         Pitch3D.shoot(result, dir, name || '', {
           onContact: () => Sfx.tone([140, 90], .07, 'square', .04),
-          onArrive: () => this.banner(result),
+          onArrive: arrive,
         });
         return;
       }
@@ -695,7 +701,7 @@
       void p.offsetWidth;
       this._bannerT = setTimeout(() => {
         p.className = `${this.pitchBase()} kick shot res-${result} dir-${dir || 'left'}`;
-        this._bannerT = setTimeout(() => this.banner(result), 520);
+        this._bannerT = setTimeout(arrive, 520);
       }, 180);
     },
     cats(selected, onPick) {
@@ -747,16 +753,21 @@
       s.phase = 'r';
       const left = QuizUI.deadline - Date.now(); QuizUI.stop();
       const q = s.qs[s.i], ok = i === q.a, gain = ok ? 1 : 0;
-      if (ok) earn($(`#qAnswers button[data-i="${i}"]`));
       s.score += gain; if (ok) s.right++;
-      QuizUI.shoot(ok ? 'goal' : i == null ? 'miss' : 'save', Math.random() < .5 ? 'left' : 'right');
-      QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: i, correct: q.a, locked: true });
-      if (ok) { Sfx.ok(); QuizUI.msg(`${Fun.pick('goal', 'Chính xác! Vào lưới!')} +1 bàn` + (q.e ? ' · ' + q.e : ''), 'ok'); }
-      else { Sfx.bad(); QuizUI.msg((i == null ? Fun.pick('timeout', 'Hết giờ!') : Fun.pick('saved', 'Sai rồi, thủ môn bắt bóng!')) + ' · Đáp án: ' + q.o[q.a] + (q.e ? ' · ' + q.e : ''), 'err'); }
-      $('#btnQuizNext').hidden = false;
-      $('#btnQuizNext').textContent = s.i + 1 < s.qs.length ? 'Câu tiếp →' : 'Xem kết quả';
+      // chưa lộ đúng/sai: khóa đáp án đã chọn, sút xong mới công bố
+      QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score - gain, picked: i, correct: null, locked: true });
+      QuizUI.msg(i == null ? '⏰ Hết giờ! Vẫn phải sút...' : '⚽ Sút nè... vào hay không đây?', 'info');
       const tk = this.token;
-      this.nextT = setTimeout(() => { if (tk === this.token) this.next(); }, q.e ? 4400 : 3200);
+      QuizUI.shoot(ok ? 'goal' : i == null ? 'miss' : 'save', Math.random() < .5 ? 'left' : 'right', null, null, () => {
+        if (tk !== this.token || this.s !== s) return;
+        if (ok) earn($(`#qAnswers button[data-i="${i}"]`));
+        QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: i, correct: q.a, locked: true });
+        if (ok) { Sfx.ok(); QuizUI.msg(`${Fun.pick('goal', 'Chính xác! Vào lưới!')} +1 bàn` + (q.e ? ' · ' + q.e : ''), 'ok'); }
+        else { Sfx.bad(); QuizUI.msg((i == null ? Fun.pick('timeout', 'Hết giờ!') : Fun.pick('saved', 'Sai rồi, thủ môn bắt bóng!')) + ' · Đáp án: ' + q.o[q.a] + (q.e ? ' · ' + q.e : ''), 'err'); }
+        $('#btnQuizNext').hidden = false;
+        $('#btnQuizNext').textContent = s.i + 1 < s.qs.length ? 'Câu tiếp →' : 'Xem kết quả';
+        this.nextT = setTimeout(() => { if (tk === this.token) this.next(); }, q.e ? 4400 : 3000);
+      });
     },
     next() {
       const s = this.s; if (!s || s.phase !== 'r') return;
@@ -1280,7 +1291,7 @@
         const dbl = d[0] === d[1];
         return `${mine ? 'Bạn' : name} đổ được ${d[0]} và ${d[1]}` + (dbl ? (mine ? ' · ' + Fun.pick('ldDouble', 'Ra đôi! Được đổ thêm') : ', ra đôi được đổ thêm') : '');
       }
-      return d[0] === 6 ? (mine ? Fun.pick('ldSix', 'Ra 6! Được đổ thêm') : `${name} ra 6, được đổ thêm`) : `${mine ? 'Bạn' : name} đổ được ${d[0]}`;
+      return d[0] === 6 || d[0] === 1 ? (mine ? `Ra ${d[0]}! ` + Fun.pick('ldSix', 'Được đổ thêm') : `${name} ra ${d[0]}, được đổ thêm`) : `${mine ? 'Bạn' : name} đổ được ${d[0]}`;
     },
     rollDice: nd => nd === 2 ? [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)] : [1 + Math.floor(Math.random() * 6)],
   };
@@ -1724,6 +1735,201 @@
     },
   };
 
+  /* ================= Đoán Ai (Guess Who) ================= */
+  const gwHist = (log, id) => log.filter(e => e.by === id && e.q).map(e => ({ q: e.q, a: e.a }));
+  const GwView = {
+    gid: null, down: new Set(), guessMode: false, grp: 'p', o: null,
+    reset(gid) { this.gid = gid; this.down = new Set(); this.guessMode = false; this.grp = 'p'; this.lastLog = 0; $('#gwLog').innerHTML = ''; },
+    left() { return this.o ? this.o.board.filter(id => !this.down.has(id)).length : 0; },
+    card(id, extra = '') {
+      const c = GW.byId[id];
+      return `<button class="gw-card ${extra}" data-id="${id}" title="${esc(c.name)} · ${esc(c.fun)}"><span class="gw-face" style="background:${c.bg}">${GW.svg(c)}</span><span class="gw-nm">${esc(c.name)}</span></button>`;
+    },
+    /* o: { gid, board, mine, myId, oppId, log, myTurn, playing, me, opp, oppLeft, turnText, onAsk(q), onGuess(id), onCount(n) } */
+    render(o) {
+      if (o.gid !== this.gid) this.reset(o.gid);
+      this.o = o;
+      if (!o.playing) this.guessMode = false;
+      // bàn thẻ
+      const reveal = o.reveal || {};
+      $('#gwBoard').innerHTML = o.board.map(id => this.card(id, [this.down.has(id) ? 'down' : '', id === o.mine ? 'mine' : '', this.guessMode ? 'pickable' : '', reveal[o.oppId] === id ? 'answer' : ''].join(' '))).join('');
+      $('#gwBoard').classList.toggle('guessing', this.guessMode);
+      $$('#gwBoard .gw-card').forEach(b => b.onclick = () => this.tap(b.dataset.id));
+      // hai bên
+      const myLeft = this.left();
+      const side = (p, left, tag, isTurn) => p ? `<div class="gw-who ${isTurn ? 'turn' : ''}">${avH(p)}<div><b>${esc(p.name)}</b><small>${tag}</small></div></div><div class="gw-left"><b>${left}</b><small>thẻ còn</small></div>` : '';
+      const mineC = GW.byId[o.mine];
+      $('#gwMe').innerHTML = side(o.me, myLeft, 'Bạn', o.playing && o.myTurn) + (mineC ? `<div class="gw-mine" title="${esc(mineC.fun)}"><span class="gw-face" style="background:${mineC.bg}">${GW.svg(mineC)}</span><small>Bạn là<br><b>${esc(mineC.name)}</b></small></div>` : '');
+      $('#gwOpp').innerHTML = side(o.opp, o.oppLeft == null ? '?' : o.oppLeft, 'Đối thủ', o.playing && !o.myTurn);
+      $('#gwTurn').innerHTML = o.turnText || '';
+      // câu hỏi
+      const myH = gwHist(o.log, o.myId), asked = {}; myH.forEach(h => { asked[h.q] = h.a; });
+      $('#gwTabs').innerHTML = GW.GROUPS.map(g => `<button data-g="${g.id}" class="${g.id === this.grp ? 'active' : ''}">${g.name}</button>`).join('');
+      $$('#gwTabs button').forEach(b => b.onclick = () => { this.grp = b.dataset.g; this.render(this.o); });
+      const can = o.playing && o.myTurn && !this.guessMode;
+      $('#gwQs').innerHTML = GW.QUESTIONS.filter(q => q.grp === this.grp).map(q => {
+        const a = asked[q.id];
+        return `<button class="gw-q ${a === true ? 'yes' : a === false ? 'no' : ''}" data-q="${q.id}" ${!can || a !== undefined ? 'disabled' : ''}>${q.dot ? `<i style="background:${q.dot}"></i>` : ''}${esc(q.text)}${a === undefined ? '' : `<em>${a ? 'Có' : 'Không'}</em>`}</button>`;
+      }).join('');
+      $$('#gwQs .gw-q').forEach(b => b.onclick = () => { if (!b.disabled) { Sfx.click && Sfx.click(); o.onAsk(b.dataset.q); } });
+      $('#gwAsk').classList.toggle('off', !can);
+      $('#btnGwGuess').textContent = this.guessMode ? '✖ Hủy đoán' : '🎯 Chốt đoán';
+      $('#btnGwGuess').disabled = !o.playing || !o.myTurn;
+      $('#btnGwAuto').disabled = !myH.length || !o.playing;
+      $('#btnGwReset').disabled = !o.playing;
+      $('#btnGwQuit').disabled = !o.playing;
+      this.renderLog(o);
+      if (o.onCount) o.onCount(myLeft);
+    },
+    renderLog(o) {
+      const L = o.log, nm = id => id === o.myId ? 'Bạn' : (o.opp ? o.opp.name : 'Đối thủ');
+      $('#gwLog').innerHTML = L.slice().reverse().map(e => {
+        if (e.q) {
+          const q = GW.Q[e.q], who = e.by === o.myId;
+          return `<li class="${who ? 'me' : 'op'}"><b>${esc(nm(e.by))}</b> hỏi: ${esc(q ? q.text : e.q)} <em class="${e.a ? 'y' : 'n'}">${e.a ? 'Có' : 'Không'}</em>${who ? '' : ' <small>(theo nhân vật của bạn)</small>'}</li>`;
+        }
+        if (e.g) return `<li class="${e.ok ? 'win' : 'lose'}"><b>${esc(nm(e.by))}</b> chốt đoán: ${esc(GW.byId[e.g] ? GW.byId[e.g].name : '?')} ${e.ok ? '🎯 Đúng!' : '❌ Sai!'}</li>`;
+        if (e.t) return `<li class="sys">${esc(e.t)}</li>`;
+        return '';
+      }).join('');
+      // thông báo câu trả lời mới
+      if (L.length > this.lastLog) {
+        const e = L[L.length - 1];
+        if (e && e.q && this.lastLog) {
+          const q = GW.Q[e.q];
+          if (e.by === o.myId) { this.msg(`${q.text} → ${e.a ? 'CÓ ✅' : 'KHÔNG ❌'} · ${Fun.pick('gwFlip', 'Lật úp những thẻ không khớp nhé!')}`, e.a ? 'ok' : 'err'); e.a ? Sfx.ok() : Sfx.bad(); }
+          else { this.msg(`${o.opp ? o.opp.name : 'Đối thủ'} hỏi: ${q.text} → ${e.a ? 'Có' : 'Không'}. ${o.myTurn ? 'Tới lượt bạn!' : ''}`, 'info'); Sfx.turn(); }
+        }
+        this.lastLog = L.length;
+      }
+    },
+    msg(t, cls = 'info') { const el = $('#gwMsg'); el.textContent = t; el.className = 'play-msg ' + cls; },
+    tap(id) {
+      const o = this.o; if (!o) return;
+      if (this.guessMode) {
+        if (this.down.has(id)) return toast('Thẻ này đã lật úp rồi');
+        const c = GW.byId[id];
+        if (!confirm(`Chốt đoán đối thủ là "${c.name}"?\nĐoán sai là thua luôn đó!`)) return;
+        this.guessMode = false; o.onGuess(id); return;
+      }
+      if (!o.playing) return;
+      this.down.has(id) ? this.down.delete(id) : this.down.add(id);
+      Sfx.click && Sfx.click();
+      this.render(o);
+    },
+    autoFlip() {
+      const o = this.o; if (!o) return;
+      const keep = new Set(GW.remaining(o.board, gwHist(o.log, o.myId)));
+      let n = 0; o.board.forEach(id => { if (!keep.has(id) && !this.down.has(id)) { this.down.add(id); n++; } });
+      this.render(o);
+      toast(n ? `Đã lật úp ${n} thẻ · còn ${keep.size} người` : 'Không còn thẻ nào cần lật');
+    },
+    resetAll() { if (!this.o) return; this.down.clear(); this.render(this.o); },
+    toggleGuess() { if (!this.o || !this.o.playing || !this.o.myTurn) return; this.guessMode = !this.guessMode; if (this.guessMode) this.msg('Bấm vào thẻ bạn đoán là nhân vật của đối thủ', 'info'); this.render(this.o); },
+  };
+
+  const GW_BOT = { name: 'Máy Thám Tử', avatar: '🕵️' };
+  const GW_SEEN_KEY = 'hp_gw_seen';
+  const gwPickBoard = n => {
+    const seen = store.get(GW_SEEN_KEY, []);
+    const b = GW.pickBoard(n, seen);
+    let next = seen.concat(b); if (next.length > GW.TOTAL - 90) next = b.slice();
+    store.set(GW_SEEN_KEY, next);
+    return b;
+  };
+  const GwSolo = {
+    g: null, token: 0,
+    opt: { level: store.get('hp_gw_l', 'hard'), n: store.get('hp_gw_n', 24) },
+    ready() {
+      this.stop();
+      showView('gw'); $('#gwSetup').hidden = false; $('#gwPlay').hidden = true;
+      $$('#gwLevel button').forEach(b => { b.classList.toggle('active', b.dataset.l === this.opt.level); b.onclick = () => { this.opt.level = b.dataset.l; store.set('hp_gw_l', b.dataset.l); this.ready(); }; });
+      $$('#gwSize button').forEach(b => { b.classList.toggle('active', +b.dataset.n === this.opt.n); b.onclick = () => { this.opt.n = +b.dataset.n; store.set('hp_gw_n', this.opt.n); this.ready(); }; });
+      const st = store.get('hp_gw_stats', { w: 0, l: 0, s: 0, best: 0 });
+      $('#gwRecord').textContent = `Thành tích với máy: thắng ${st.w} · thua ${st.l} · chuỗi thắng ${st.s} (cao nhất ${st.best})`;
+    },
+    stop() { this.token++; clearTimeout(this.botT); },
+    start() {
+      this.stop();
+      const board = gwPickBoard(this.opt.n);
+      const a = board[Math.floor(Math.random() * board.length)];
+      let b = a; while (b === a) b = board[Math.floor(Math.random() * board.length)];
+      const me = { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame };
+      this.g = { id: 'solo' + Date.now(), board, players: [me, { id: 'bot', ...GW_BOT }], sec: { [me.id]: a, bot: b }, turn: Math.random() < .5 ? 0 : 1, log: [], winner: null, reason: '' };
+      this.recorded = false;
+      $('#gwSetup').hidden = true; $('#gwPlay').hidden = false; $('#gwChat').hidden = true;
+      $('#btnGwNew').textContent = 'Ván mới'; $('#btnGwQuit').hidden = false;
+      GwView.reset(this.g.id);
+      GwView.msg(this.g.turn === 0 ? Fun.pick('myTurn', 'Bạn hỏi trước!') + ' Chọn 1 câu hỏi bên dưới.' : 'Máy hỏi trước, chờ chút nhé...', 'info');
+      this.render();
+      if (this.g.turn === 1) this.botTurn();
+    },
+    render() {
+      const g = this.g, myId = Auth.user.id, playing = g.winner == null, myTurn = g.turn === 0;
+      const botLeft = GW.remaining(g.board, gwHist(g.log, 'bot')).length;
+      GwView.render({ gid: g.id, board: g.board, mine: g.sec[myId], myId, oppId: 'bot', log: g.log, myTurn, playing, me: g.players[0], opp: g.players[1], oppLeft: botLeft,
+        reveal: playing ? null : g.sec,
+        turnText: !playing ? '🏁 Hết ván' : myTurn ? '<b>Lượt của bạn</b><small>hỏi 1 câu hoặc chốt đoán</small>' : '<b>Máy đang nghĩ…</b><small>🤔</small>',
+        onAsk: q => this.ask(0, q), onGuess: id => this.guess(0, id) });
+    },
+    ask(pi, q) {
+      const g = this.g; if (!g || g.winner != null || g.turn !== pi) return;
+      const p = g.players[pi], opp = g.players[1 - pi];
+      g.log.push({ by: p.id, q, a: GW.answer(q, g.sec[opp.id]) });
+      g.turn = 1 - pi; this.render();
+      if (g.turn === 1) this.botTurn();
+    },
+    guess(pi, id) {
+      const g = this.g; if (!g || g.winner != null || g.turn !== pi) return;
+      const p = g.players[pi], opp = g.players[1 - pi], ok = g.sec[opp.id] === id;
+      g.log.push({ by: p.id, g: id, ok });
+      g.winner = ok ? pi : 1 - pi;
+      g.reason = ok ? `${pi === 0 ? 'Bạn' : 'Máy'} đoán trúng ${GW.byId[id].name}` : `${pi === 0 ? 'Bạn' : 'Máy'} đoán sai (${GW.byId[id].name})`;
+      this.render(); this.finish();
+    },
+    botTurn() {
+      const tk = this.token, g = this.g;
+      this.botT = setTimeout(() => {
+        if (tk !== this.token || this.g !== g || g.winner != null) return;
+        const m = GW.botChoose(g.board, gwHist(g.log, 'bot'), this.opt.level, GwView.left());
+        if (m.t === 'guess') this.guess(1, m.id); else this.ask(1, m.q);
+      }, 1100 + Math.random() * 700);
+    },
+    quit() {
+      const g = this.g; if (!g || g.winner != null) return;
+      if (!confirm('Bỏ cuộc ván này?')) return;
+      g.winner = 1; g.reason = 'Bạn bỏ cuộc'; this.render(); this.finish();
+    },
+    finish() {
+      if (this.recorded) return; this.recorded = true;
+      const g = this.g, won = g.winner === 0, myC = GW.byId[g.sec[Auth.user.id]], botC = GW.byId[g.sec.bot];
+      const st = store.get('hp_gw_stats', { w: 0, l: 0, s: 0, best: 0 });
+      if (won) { st.w++; st.s++; st.best = Math.max(st.best, st.s); } else { st.l++; st.s = 0; }
+      store.set('hp_gw_stats', st);
+      GwView.msg(g.reason, won ? 'ok' : 'err');
+      won ? Sfx.win() : Sfx.lose();
+      const asks = g.log.filter(e => e.by === Auth.user.id && e.q).length;
+      showResult({
+        art: won ? '🕵️' : '🙈', title: won ? Fun.pick('win', 'Bạn thắng!') : Fun.pick('lose', 'Máy thắng rồi!'),
+        text: `${g.reason}. Nhân vật của máy: ${botC.name} (${botC.fun}). Bạn là ${myC.name}. Bạn đã hỏi ${asks} câu.${won && st.s > 1 ? ` Chuỗi thắng: ${st.s} 🔥` : ''}`,
+        again: () => this.start(), againLabel: 'Chơi ván mới', closeLabel: 'Xem lại bàn',
+      });
+    },
+  };
+
+  const GwAll = {
+    shown: 0,
+    open() { this.shown = 0; $('#gwAllGrid').innerHTML = ''; $('#gwAllInfo').textContent = `Tất cả ${GW.CHARS.length} nhân vật đều do Tieu Cuu tự vẽ. Mỗi ván bốc ngẫu nhiên 20–30 người.`; this.more(); openModal('#dlgGwAll'); },
+    more() {
+      const next = GW.CHARS.slice(this.shown, this.shown + 120);
+      $('#gwAllGrid').insertAdjacentHTML('beforeend', next.map(c => GwView.card(c.id)).join(''));
+      this.shown += next.length;
+      $('#btnGwMore').hidden = this.shown >= GW.CHARS.length;
+      $('#btnGwMore').textContent = `Xem thêm (${this.shown}/${GW.CHARS.length})`;
+      $$('#gwAllGrid .gw-card').forEach(b => b.onclick = () => { const c = GW.byId[b.dataset.id]; toast(`${c.name}: ${GW.describe(c)} · ${c.fun}`, 3500); });
+    },
+  };
+
   function showResult({ art, title, text, again, againLabel = 'Chơi lại', closeLabel = 'Đóng', onClose }) {
     $('#resultArt').textContent = art; $('#resultTitle').textContent = title; $('#resultText').textContent = text;
     $('#resultNote').textContent = ''; $('#resultNote').hidden = true;
@@ -1880,7 +2086,7 @@
    * kiểm tra từ, đếm giờ và gửi trạng thái cho mọi người. Chủ phòng thoát thì người kế tiếp thay.
    */
   // phòng cờ tướng chỉ 2 người, các game khác tối đa MAXP
-  const capOf = kind => kind === 'xq' ? 2 : kind === 'ludo' || kind === 'tp' ? 4 : MAXP;
+  const capOf = kind => kind === 'xq' || kind === 'gw' ? 2 : kind === 'ludo' || kind === 'tp' ? 4 : MAXP;
   const Room = {
     current: null,
     newCode() { return String(Math.floor(10000 + Math.random() * 90000)); },
@@ -1917,6 +2123,8 @@
         .on('broadcast', { event: 'submit' }, ({ payload }) => this.isHost && this.hostSubmit(payload.from, payload.word))
         .on('broadcast', { event: 'xqmove' }, ({ payload }) => this.isHost && this.hostXqMove(payload.from, payload.f, payload.t))
         .on('broadcast', { event: 'xqdraw' }, ({ payload }) => this.isHost && this.hostXqDraw(payload.from, payload.act))
+        .on('broadcast', { event: 'gwact' }, ({ payload }) => this.isHost && this.hostGwAct(payload.from, payload.a))
+        .on('broadcast', { event: 'gwsec' }, ({ payload }) => { if (payload.to === this.me.id) { this.gwMine = { gid: payload.gid, cid: payload.cid }; if (this.view === 'gw' && this.state) this.renderGw(this.state, this._gwClock ? this._gwClock.ms - (Date.now() - this._gwClock.at) : 0); } })
         .on('broadcast', { event: 'tpact' }, ({ payload }) => this.isHost && this.hostTpAct(payload.from, payload.a))
         .on('broadcast', { event: 'ldroll' }, ({ payload }) => this.isHost && this.hostLdRoll(payload.from))
         .on('broadcast', { event: 'ldmove' }, ({ payload }) => this.isHost && this.hostLdMove(payload.from, payload.h, payload.die))
@@ -1930,7 +2138,7 @@
         .on('broadcast', { event: 'settings' }, ({ payload }) => this.isHost && this.hostSettings(payload));
 
       $('#roomCode').textContent = this.code;
-      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = ''; $('#quizChatLog').innerHTML = ''; $('#ldChatLog').innerHTML = ''; $('#tpChatLog').innerHTML = '';
+      $('#roomChatLog').innerHTML = ''; $('#matchChatLog').innerHTML = ''; $('#quizChatLog').innerHTML = ''; $('#ldChatLog').innerHTML = ''; $('#tpChatLog').innerHTML = ''; $('#gwChatLog').innerHTML = '';
       if (this.verified) { history.replaceState(null, '', '#/phong/' + this.code); showView('room'); this.renderRoom(); }
       else toast(`Đang tìm phòng ${this.code}...`, 4000);
       const found = new Promise(res => { this._found = res; });
@@ -2012,6 +2220,10 @@
         const gone = s.players.find(p => !ids.has(p.id));
         if (gone) { this.xqEnd(s.players.find(p => p.id !== gone.id), `${gone.name} đã rời trận`); return; }
         if (becameHost) return this.setState({ ...this.state, deadline: Date.now() + s.turnMs });
+      } else if (s.status === 'playing' && s.kind === 'gw') {
+        const gone = s.players.find(p => !ids.has(p.id));
+        if (gone) { this.gwEnd((s.players.find(p => p.id !== gone.id) || {}).id, `${gone.name} đã rời trận`); return; }
+        if (becameHost && !this.gwSec) { this.gwEnd(null, 'Mất kết nối với chủ phòng'); return; }
       } else if (s.status === 'playing' && s.kind === 'tp') {
         if (becameHost) this.startTick();
         const g = JSON.parse(JSON.stringify(s.g)); let changed = false;
@@ -2038,6 +2250,7 @@
     }
     newWaiting() {
       if (App.kind === 'xq') return { id: 'w', game: App.game.id, kind: 'xq', variant: store.get('hp_xq_v', 'tuong'), turnMs: (CFG.xqMoveSeconds || 60) * 1000, status: 'waiting', players: [], deadline: 0 };
+      if (App.kind === 'gw') return { id: 'w', game: App.game.id, kind: 'gw', n: store.get('hp_gw_rn', 24), turnMs: (CFG.gwSeconds || 45) * 1000, status: 'waiting', players: [], deadline: 0 };
       if (App.kind === 'tp') return { id: 'w', game: App.game.id, kind: 'tp', turnMs: (CFG.tpSeconds || 30) * 1000, status: 'waiting', players: [], deadline: 0 };
       if (App.kind === 'ludo') return { id: 'w', game: App.game.id, kind: 'ludo', goal: store.get('hp_ld_g', 2), nd: store.get('hp_ld_d', 1), turnMs: (CFG.ludoSeconds || 20) * 1000, status: 'waiting', players: [], deadline: 0 };
       if (App.kind === 'quiz') return { id: 'w', game: App.game.id, kind: 'quiz', cat: store.get('hp_qcat', 'mix'), turnMs: (CFG.quizSeconds || 10) * 1000, status: 'waiting', players: [], deadline: 0 };
@@ -2055,7 +2268,7 @@
       const s = this.state;
       if (this.isPublic && s && s.status === 'waiting' && this.members.length < capOf(s.kind)) {
         Net.announce({ code: this.code, game: s.game, max: capOf(s.kind), unit: s.kind === 'quiz' ? 's/câu' : s.kind === 'xq' ? 's/nước' : 's/lượt',
-          cat: s.kind === 'tp' ? 'Cờ tỷ phú' : s.kind === 'quiz' ? Quiz.catName(s.cat) : s.kind === 'xq' ? (s.variant === 'up' ? 'Cờ úp' : 'Cờ tướng') : s.kind === 'ludo' ? (s.goal === 2 ? 'Nhanh · 2 ngựa' : '4 ngựa') + ((s.nd || 1) === 2 ? ' · 2 xúc xắc' : '') : null, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
+          cat: s.kind === 'gw' ? `${s.n || 24} thẻ` : s.kind === 'tp' ? 'Cờ tỷ phú' : s.kind === 'quiz' ? Quiz.catName(s.cat) : s.kind === 'xq' ? (s.variant === 'up' ? 'Cờ úp' : 'Cờ tướng') : s.kind === 'ludo' ? (s.goal === 2 ? 'Nhanh · 2 ngựa' : '4 ngựa') + ((s.nd || 1) === 2 ? ' · 2 xúc xắc' : '') : null, count: this.members.length, turn: s.turnMs / 1000, hostName: this.me.name, avatar: this.me.avatar });
       } else Net.announce(null);
     }
 
@@ -2067,6 +2280,7 @@
       if (p.variant === 'tuong' || p.variant === 'up') s.variant = p.variant;
       if (p.goal === 2 || p.goal === 4) s.goal = p.goal;
       if (p.nd === 1 || p.nd === 2) s.nd = p.nd;
+      if ([20, 24, 30].includes(p.gwn)) s.n = p.gwn;
       if (p.turnSeconds) s.turnMs = Math.min(300, Math.max(5, +p.turnSeconds)) * 1000;
       if (typeof p.isPublic === 'boolean') this.isPublic = p.isPublic;
       this.setState(s);
@@ -2079,6 +2293,7 @@
       if (base.kind === 'xq') return this.xqStart();
       if (base.kind === 'ludo') return this.ldStart();
       if (base.kind === 'tp') return this.tpStart();
+      if (base.kind === 'gw') return this.gwStart();
       try { await this.ensureDict(base.lang); } catch { $('#btnStartRoom').disabled = false; return toast('Không tải được từ điển'); }
       const players = this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '' }));
       let s = { ...E.createGame({ lang: base.lang, turnSeconds: base.turnMs / 1000, players }), game: base.game, kind: 'chain' };
@@ -2090,6 +2305,7 @@
       const b = this.state;
       this.setState(b.kind === 'xq' ? { id: 'w', game: b.game, kind: 'xq', variant: b.variant, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : b.kind === 'tp' ? { id: 'w', game: b.game, kind: 'tp', turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
+        : b.kind === 'gw' ? { id: 'w', game: b.game, kind: 'gw', n: b.n || 24, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : b.kind === 'ludo' ? { id: 'w', game: b.game, kind: 'ludo', goal: b.goal, nd: b.nd || 1, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : b.kind === 'quiz' ? { id: 'w', game: b.game, kind: 'quiz', cat: b.cat, turnMs: b.turnMs, status: 'waiting', players: [], deadline: 0 }
         : { ...b, status: 'waiting', chain: [], used: [], currentWord: null, winner: null, log: [], backAt: 0 });
@@ -2103,6 +2319,7 @@
         if (this.state.kind === 'xq') return this.xqTick();
         if (this.state.kind === 'ludo') return this.ldTick();
         if (this.state.kind === 'tp') return this.tpTick();
+        if (this.state.kind === 'gw') return this.gwTick();
         const n = E.tick(this.state, Date.now()); if (n) this.setState(n);
       }, 200);
     }
@@ -2128,8 +2345,97 @@
         if (i >= 0) { LUDO.leave(g, i); this.ldSet(g, true); }
         return;
       }
+      if (this.state.kind === 'gw') { const loser = this.state.players.find(p => p.id === id); if (loser) this.gwEnd((this.state.players.find(p => p.id !== id) || {}).id, `${loser.name} bỏ cuộc`); return; }
       if (this.state.kind === 'xq') { const loser = this.state.players.find(p => p.id === id); if (loser) this.xqEnd(this.state.players.find(p => p.id !== id), `${loser.name} đầu hàng`); return; }
       this.setState(E.eliminate(this.state, id, Date.now(), why));
+    }
+
+    /* ----- Đoán Ai online: 2 người, chủ phòng giữ nhân vật bí mật và tự trả lời ----- */
+    gwStart() {
+      const b = this.state, ps = this.members.slice(0, 2);
+      if (ps.length < 2) { $('#btnStartRoom').disabled = false; return toast('Cần đủ 2 người'); }
+      const players = ps.map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '' }));
+      const board = gwPickBoard(b.n || 24);
+      const x = board[Math.floor(Math.random() * board.length)];
+      let y = x; while (y === x) y = board[Math.floor(Math.random() * board.length)];
+      this.gwSec = { [players[0].id]: x, [players[1].id]: y };
+      const id = Math.random().toString(36).slice(2, 10);
+      this.setState({ id, game: b.game, kind: 'gw', n: b.n || 24, turnMs: b.turnMs, status: 'playing', players, board,
+        turn: Math.random() < .5 ? 0 : 1, log: [], counts: {}, afk: {}, deadline: Date.now() + b.turnMs, winner: null, reason: '', reveal: null });
+      this.gwSendSecrets();
+      setTimeout(() => this.gwSendSecrets(), 1500);
+      this.startTick();
+    }
+    gwSendSecrets(only) {
+      const s = this.state; if (!s || s.kind !== 'gw' || !this.gwSec) return;
+      s.players.forEach(p => { if (p.id !== this.me.id && (!only || only === p.id)) this.send('gwsec', { to: p.id, gid: s.id, cid: this.gwSec[p.id] }); });
+    }
+    hostGwAct(from, a) {
+      const s = this.state; if (!s || s.kind !== 'gw' || s.status !== 'playing' || !a || !this.gwSec) return;
+      if (a.t === 'need') return this.gwSendSecrets(from);
+      if (a.t === 'count') { const n = Math.max(0, Math.min(s.board.length, a.n | 0)); if (s.counts[from] !== n) this.setState({ ...s, counts: { ...s.counts, [from]: n } }); return; }
+      const pi = s.players.findIndex(p => p.id === from), opp = s.players[1 - pi];
+      const reject = reason => { if (from === this.me.id) GwView.msg(reason, 'err'); else this.send('reject', { to: from, reason }); };
+      if (pi < 0) return;
+      if (pi !== s.turn) return reject('Chưa tới lượt bạn');
+      const afk = { ...s.afk, [from]: 0 };
+      if (a.t === 'ask') {
+        if (!GW.Q[a.q]) return reject('Câu hỏi không hợp lệ');
+        if (s.log.some(e => e.by === from && e.q === a.q)) return reject('Bạn hỏi câu này rồi');
+        const log = s.log.concat([{ by: from, q: a.q, a: GW.answer(a.q, this.gwSec[opp.id]) }]);
+        return this.setState({ ...s, log, afk, turn: 1 - pi, deadline: Date.now() + s.turnMs });
+      }
+      if (a.t === 'guess') {
+        if (!s.board.includes(a.id)) return reject('Thẻ không có trên bàn');
+        const ok = this.gwSec[opp.id] === a.id, c = GW.byId[a.id];
+        const log = s.log.concat([{ by: from, g: a.id, ok }]);
+        return this.gwEnd(ok ? from : opp.id, ok ? `${s.players[pi].name} đoán trúng ${c.name}` : `${s.players[pi].name} đoán sai (${c.name})`, { log });
+      }
+    }
+    gwEnd(winnerId, reason, extra = {}) {
+      const s = this.state;
+      this.setState({ ...s, ...extra, status: 'ended', winner: winnerId || null, draw: !winnerId, reason, reveal: this.gwSec || null, deadline: 0 });
+    }
+    gwTick() {
+      const s = this.state; if (s.status !== 'playing' || Date.now() < s.deadline) return;
+      const p = s.players[s.turn], n = (s.afk[p.id] || 0) + 1;
+      if (n >= 3) return this.gwEnd(s.players[1 - s.turn].id, `${p.name} hết giờ 3 lượt liền`);
+      this.setState({ ...s, afk: { ...s.afk, [p.id]: n }, log: s.log.concat([{ t: `${p.name} hết giờ, mất lượt` }]), turn: 1 - s.turn, deadline: Date.now() + s.turnMs });
+    }
+    gwAct(a) { if (this.isHost) this.hostGwAct(this.me.id, a); else this.send('gwact', { from: this.me.id, a }); }
+    renderGw(prev, remaining) {
+      const s = this.state, me = s.players.find(p => p.id === this.me.id), opp = s.players.find(p => p.id !== this.me.id);
+      const playing = s.status === 'playing' && !!me, myTurn = playing && s.players[s.turn] && s.players[s.turn].id === this.me.id;
+      let mine = this.isHost && this.gwSec ? this.gwSec[this.me.id] : (this.gwMine && this.gwMine.gid === s.id ? this.gwMine.cid : null);
+      if (!mine && s.reveal) mine = s.reveal[this.me.id];
+      if (!mine && playing && !this.isHost && (!this._gwNeedAt || Date.now() - this._gwNeedAt > 2000)) { this._gwNeedAt = Date.now(); this.send('gwact', { from: this.me.id, a: { t: 'need' } }); }
+      this._gwClock = { at: Date.now(), ms: remaining, playing };
+      const secs = Math.max(0, Math.ceil(remaining / 1000)), turnP = s.players[s.turn];
+      if (!prev || prev.kind !== 'gw' || prev.id !== s.id) GwView.msg(myTurn ? Fun.pick('myTurn', 'Bạn hỏi trước!') + ' Chọn 1 câu hỏi bên dưới.' : `${turnP ? turnP.name : 'Đối thủ'} hỏi trước`, 'info');
+      GwView.render({ gid: s.id, board: s.board, mine, myId: this.me.id, oppId: opp ? opp.id : '', log: s.log, myTurn, playing, me: me || this.me, opp, oppLeft: opp ? s.counts[opp.id] : null,
+        reveal: s.status === 'ended' ? s.reveal : null,
+        turnText: s.status !== 'playing' ? '🏁 Hết ván' : `<b>${myTurn ? 'Lượt của bạn' : `Lượt của ${esc(turnP ? turnP.name : '…')}`}</b><span class="clock" data-gwclock>${secs}s</span>`,
+        onAsk: q => this.gwAct({ t: 'ask', q }), onGuess: id => this.gwAct({ t: 'guess', id }),
+        onCount: n => { if (playing && this._gwSent !== s.id + ':' + n) { this._gwSent = s.id + ':' + n; clearTimeout(this._gwCountT); this._gwCountT = setTimeout(() => this.gwAct({ t: 'count', n }), 250); } } });
+      if (!mine && playing) GwView.msg('Đang nhận nhân vật bí mật của bạn...', 'info');
+      if (s.status === 'ended' && this.recorded !== s.id) this.finishGw();
+    }
+    finishGw() {
+      const s = this.state; this.recorded = s.id;
+      const me = s.players.find(p => p.id === this.me.id), opp = s.players.find(p => p.id !== this.me.id), won = s.winner === this.me.id;
+      if (me) Stats.record({ won, words: 0, lang: 'gw', chain: 0, online: true });
+      GwView.msg(s.reason || 'Hết ván', won ? 'ok' : 'err');
+      won ? Sfx.win() : s.draw ? Sfx.ok() : Sfx.lose();
+      const quick = this.opts.quick, w = s.players.find(p => p.id === s.winner);
+      const oc = s.reveal && opp ? GW.byId[s.reveal[opp.id]] : null;
+      showResult({
+        art: won ? '🕵️' : s.draw ? '🤝' : '🙈', title: won ? Fun.pick('win', 'Bạn thắng!') : w ? `${w.name} thắng!` : 'Hết ván',
+        text: `${s.reason || ''}.${oc ? ` Nhân vật của ${opp.name}: ${oc.name} (${oc.fun}).` : ''} Cả ván có ${s.log.filter(e => e.q).length} câu hỏi.`,
+        again: quick ? () => { this.leave(true); setBusy(null); App.mode = 'quick'; setMode('quick'); Quick.find(); } : () => this.playAgain(),
+        againLabel: quick ? 'Tìm trận mới' : this.againLabel(), closeLabel: quick ? 'Về sảnh' : 'Xem lại bàn',
+        onClose: quick ? () => this.leave() : null,
+      });
+      if (!quick) this.backCountdown();
     }
 
     /* ----- Cờ tỷ phú online: 2–4 người, chủ phòng giữ ván và đổ xúc xắc ----- */
@@ -2544,6 +2850,15 @@
         if (state.status === 'ended' && this.recorded !== state.id) this.finishXq();
         return;
       }
+      if (state.kind === 'gw') {
+        if (this.view !== 'gw') {
+          this.view = 'gw'; showView('gw'); $('#gwSetup').hidden = true; $('#gwPlay').hidden = false;
+          $('#gwChat').hidden = false; $('#btnGwNew').textContent = '🚪 Rời phòng';
+          $('#gwChatLog').innerHTML = $('#roomChatLog').innerHTML;
+        }
+        this.renderGw(prev, remaining);
+        return;
+      }
       if (state.kind === 'tp') {
         if (this.view !== 'tp') {
           this.view = 'tp'; showView('tp'); $('#tpSetup').hidden = true; $('#tpPlay').hidden = false;
@@ -2589,6 +2904,10 @@
       const meP = s.players.find(p => p.id === me);
       const name = id => (s.players.find(p => p.id === id) || {}).name || '';
       const newRound = !prev || prev.round !== s.round || prev.kind !== 'quiz' || prev.id !== s.id;
+      // cú sút mới: giữ kín đúng/sai tới khi bóng tới khung thành
+      const holdKey = s.id + ':' + s.round, shotNew = s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound) && !!s.shot;
+      if (shotNew) this._qHold = holdKey;
+      const hold = s.phase === 'r' && this._qHold === holdKey;
       if (newRound) {
         this.myPick = null; this.myPickRound = -1;
         QuizUI.msg(s.round === 0 && Fun.on() ? Fun.say('begin') : '', 'info');
@@ -2598,24 +2917,39 @@
       $('#qSeats').hidden = false;
       $('#qSeats').innerHTML = s.players.map(p => {
         const done = s.phase === 'q' && s.answered && s.answered.includes(p.id);
-        const pk = s.phase === 'r' && s.picks && s.picks[p.id];
+        const pk = s.phase === 'r' && !hold && s.picks && s.picks[p.id];
         const mark = done ? '<span class="ok">✓</span>' : pk ? `<span class="ok">${pk.goal ? '⚽' : pk.out ? '🟥' : pk.ok ? '✅' : pk.i != null ? '❌' : ''}</span>` : '';
-        return `<li class="${p.id === me ? 'me' : ''} ${!p.alive ? 'out' : ''}">${mark}${avH(p, 'sm')}<span class="nm">${esc(p.name)}</span><span class="sc">⚽ ${p.score}${pk && pk.goal ? ' (+1)' : ''}</span></li>`;
+        const sc = hold && s.picks && s.picks[p.id] && s.picks[p.id].goal ? p.score - 1 : p.score;
+        return `<li class="${p.id === me ? 'me' : ''} ${!p.alive && !hold ? 'out' : ''}">${mark}${avH(p, 'sm')}<span class="nm">${esc(p.name)}</span><span class="sc">⚽ ${sc}${pk && pk.goal ? ' (+1)' : ''}</span></li>`;
       }).join('');
       if (!s.q) return;
       const who = {};
-      if (s.phase === 'r' && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avatarOf(p)); }
+      if (s.phase === 'r' && !hold && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avatarOf(p)); }
       const canAnswer = s.phase === 'q' && meP && meP.alive && this.myPickRound !== s.round;
-      QuizUI.question(s.q, { num: s.round + 1, total: s.total, score: meP ? meP.score : 0,
+      QuizUI.question(s.q, { num: s.round + 1, total: s.total, score: meP ? meP.score - (hold && s.picks && s.picks[me] && s.picks[me].goal ? 1 : 0) : 0,
         picked: this.myPickRound === s.round ? this.myPick : (s.picks && s.picks[me] ? s.picks[me].i : null),
-        correct: s.phase === 'r' ? s.ans : null, locked: !canAnswer, who,
+        correct: s.phase === 'r' && !hold ? s.ans : null, locked: !canAnswer, who,
         onPick: i => this.quizAnswer(i) });
       if (s.phase === 'q') QuizUI.timer(Math.max(0, remaining), s.turnMs, true);
       else QuizUI.timer(0, s.turnMs, false);
-      if (s.phase === 'r' && (!prev || prev.phase !== 'r' || newRound) && s.shot) {
+      if (shotNew) {
         const sh = s.shot, shooter = s.players.find(p => p.id === sh.by);
-        if (s.picks && s.picks[me] && s.picks[me].ok) earn($(`#qAnswers button[data-i="${s.ans}"]`));
-        QuizUI.shoot(sh.result, sh.dir, shooter ? avatarOf(shooter) : '⚽', shooter ? shooter.name : '');
+        QuizUI.msg(sh.result === 'miss' ? '⏰ Hết giờ! Sút đại nè...' : `⚽ ${shooter ? (shooter.id === me ? 'Bạn' : shooter.name) : ''} sút nè... vào hay không đây?`, 'info');
+        QuizUI.shoot(sh.result, sh.dir, shooter ? avatarOf(shooter) : '⚽', shooter ? shooter.name : '', () => {
+          if (this._qHold !== holdKey || this.closed) return;
+          this._qHold = null;
+          if (!this.state || this.state.id !== s.id || this.state.round !== s.round || this.state.kind !== 'quiz' || this.view !== 'quiz') return;
+          this.renderQuiz(this.state, 0);
+          if (s.picks && s.picks[me] && s.picks[me].ok) earn($(`#qAnswers button[data-i="${s.ans}"]`));
+          this.quizRevealMsg(s, sh);
+        });
+      } else if (s.phase === 'q' && this.myPickRound === s.round && newRoundPick(this, s)) QuizUI.msg(Fun.pick('waiting', 'Đã chọn, chờ mọi người...'), 'info');
+      else if (s.phase === 'q' && newRound && meP && !meP.alive) QuizUI.msg('Bạn đã bị loại, đang xem tiếp trận đấu 👀', 'info');
+      else if (s.phase === 'q' && newRound && !meP) QuizUI.msg('Bạn đang xem, sẽ chơi từ ván sau', 'info');
+    }
+    quizRevealMsg(s, sh) {
+      const me = this.me.id, name = id => (s.players.find(p => p.id === id) || {}).name || '';
+      {
         const ans = 'Đáp án: ' + s.q.o[s.ans] + (s.e ? ' · ' + s.e : '');
         if (sh.result === 'goal') {
           const mine = sh.by === me;
@@ -2626,9 +2960,7 @@
           if (mine) { Sfx.lose(); toast(Fun.on() ? Fun.say('out', { who: 'Bạn' }) : 'Bạn bị loại', 3000); }
           QuizUI.msg(mine ? `${Fun.pick('saved', 'Thủ môn bắt bóng!')} Bạn trả lời sai đầu tiên nên bị loại 🟥 · ${ans}` : `${name(sh.by)} trả lời sai đầu tiên, thủ môn bắt gọn, bị loại 🟥 · ${ans}`, mine ? 'err' : 'info');
         } else QuizUI.msg(`${Fun.pick('timeout', 'Hết giờ!')} Không ai trả lời đúng · ${ans}`, 'info');
-      } else if (s.phase === 'q' && this.myPickRound === s.round && newRoundPick(this, s)) QuizUI.msg(Fun.pick('waiting', 'Đã chọn, chờ mọi người...'), 'info');
-      else if (s.phase === 'q' && newRound && meP && !meP.alive) QuizUI.msg('Bạn đã bị loại, đang xem tiếp trận đấu 👀', 'info');
-      else if (s.phase === 'q' && newRound && !meP) QuizUI.msg('Bạn đang xem, sẽ chơi từ ván sau', 'info');
+      }
     }
     finishQuiz() {
       const s = this.state; this.recorded = s.id; QuizUI.stop();
@@ -2736,9 +3068,11 @@
       if (ld) { $$('#roomGoal button').forEach(b => b.classList.toggle('active', +b.dataset.g === s.goal)); $('#roomGoal').classList.toggle('readonly', !this.isHost);
         $$('#roomDiceN button').forEach(b => b.classList.toggle('active', +b.dataset.d === (s.nd || 1))); $('#roomDiceN').classList.toggle('readonly', !this.isHost); }
       if (xq) { $$('#roomVariant button').forEach(b => b.classList.toggle('active', b.dataset.v === s.variant)); $('#roomVariant').classList.toggle('readonly', !this.isHost); }
-      const tp = s && s.kind === 'tp';
-      const opts = xq ? (CFG.xqMoveOptions || [30, 60, 120]) : quiz ? (CFG.quizSecondOptions || [10, 15, 20]) : ld ? (CFG.ludoSecondOptions || [15, 20, 30]) : tp ? (CFG.tpSecondOptions || [20, 30, 45]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
-      const tk = xq ? 'xq' : quiz ? 'q' : ld ? 'ld' : tp ? 'tp' : 'x';
+      const tp = s && s.kind === 'tp', gw = s && s.kind === 'gw';
+      $('#roomGwRow').hidden = !gw;
+      if (gw) { $$('#roomGwN button').forEach(b => b.classList.toggle('active', +b.dataset.n === (s.n || 24))); $('#roomGwN').classList.toggle('readonly', !this.isHost); }
+      const opts = gw ? (CFG.gwSecondOptions || [30, 45, 60]) : xq ? (CFG.xqMoveOptions || [30, 60, 120]) : quiz ? (CFG.quizSecondOptions || [10, 15, 20]) : ld ? (CFG.ludoSecondOptions || [15, 20, 30]) : tp ? (CFG.tpSecondOptions || [20, 30, 45]) : (CFG.turnSecondsOptions || [10, 15, 20, 30]);
+      const tk = gw ? 'gw' : xq ? 'xq' : quiz ? 'q' : ld ? 'ld' : tp ? 'tp' : 'x';
       if ($('#roomTime').dataset.kind !== tk) {
         $('#roomTime').dataset.kind = tk;
         $('#roomTime').innerHTML = opts.map(t => `<button data-s="${t}">${t}s</button>`).join('');
@@ -2773,7 +3107,7 @@
     }
     addChat(name, text, rawHtml) {
       const html = rawHtml ? `<div class="stk-msg"><b>${esc(name)}</b>${rawHtml}</div>` : name ? `<div><b>${esc(name)}</b>${esc(text)}</div>` : `<div class="sys">${esc(text)}</div>`;
-      for (const id of ['#roomChatLog', '#matchChatLog', '#quizChatLog', '#xqChatLog', '#ldChatLog', '#tpChatLog']) {
+      for (const id of ['#roomChatLog', '#matchChatLog', '#quizChatLog', '#xqChatLog', '#ldChatLog', '#tpChatLog', '#gwChatLog']) {
         const log = $(id); log.insertAdjacentHTML('beforeend', html);
         while (log.children.length > 80) log.firstChild.remove();
         log.scrollTop = log.scrollHeight;
@@ -2835,6 +3169,12 @@
   }
 
   function helpHtml() {
+    if (App.kind === 'gw') return `<h3>Đoán Ai</h3>
+      <p>Kho ${GW.TOTAL} nhân vật chibi do Tieu Cuu tự vẽ. Mỗi ván bốc ngẫu nhiên 20, 24 hoặc 30 người lên bàn. Bạn và đối thủ mỗi người được giao bí mật 1 nhân vật trên bàn (nhân vật của bạn hiện ở góc trên).</p>
+      <ul><li>Đến lượt, chọn <b>1 câu hỏi Có/Không</b> về ngoại hình: giới tính, màu tóc, kiểu tóc, kính, râu, mũ, phụ kiện, màu áo… Máy tự trả lời theo nhân vật bí mật của đối thủ, không ai gian được.</li>
+      <li>Bấm vào thẻ để <b>lật úp</b> người không khớp (bấm lần nữa để mở lại). Lười thì bấm <b>⚡ Lật theo câu trả lời</b>.</li>
+      <li>Hỏi xong là hết lượt. Khi đã chắc, bấm <b>🎯 Chốt đoán</b> rồi chọn thẻ. <b>Đoán đúng thắng, đoán sai thua luôn</b>.</li>
+      <li>Chơi với máy: Dễ (máy hỏi lung tung) hoặc Khó (máy hỏi rất khôn). Chơi online: 2 người, mã phòng như các game khác.</li></ul>`;
     if (App.kind === 'tp') return `<h3>Cờ tỷ phú</h3>
       <p>Bàn 32 ô với các địa danh Việt Nam. Mỗi người bắt đầu với ${TP.START_MONEY}K. Lần lượt đổ 2 xúc xắc và đi theo chiều kim đồng hồ.</p>
       <ul><li>Đi qua ô <b>BẮT ĐẦU</b> nhận ${TP.SALARY}K. Dừng ở đất chưa có chủ thì được mua.</li>
@@ -2851,10 +3191,11 @@
     if (App.kind === 'ludo') return `<h3>Cờ cá ngựa</h3>
       <p>Mỗi người 4 con ngựa trong chuồng. Lần lượt đổ xúc xắc và đi ngựa theo chiều kim đồng hồ, đi hết một vòng rồi vào đường về đích.</p>
       <ul><li>Đổ được <b>1 hoặc 6</b> mới được xuất ngựa ra ô xuất phát (ô có ngôi sao).</li>
-      <li>Đổ <b>6</b> được đổ thêm một lượt. Đá được ngựa đối thủ hoặc đưa ngựa vào đích cũng được đổ thêm.</li>
+      <li>Đổ <b>1 hoặc 6</b> được đổ thêm một lượt. Đá được ngựa đối thủ hoặc đưa ngựa vào đích cũng được đổ thêm.</li>
       <li><b>Đá ngựa:</b> đi đúng vào ô có ngựa đối thủ thì ngựa đó về chuồng.</li>
       <li><b>Không được nhảy qua</b> ngựa khác đang đứng trên đường, không được đứng chồng lên ngựa nhà.</li>
-      <li>Đường về đích có 5 ô đánh số 1 đến 5, rồi vào đích ở giữa bàn. Phải đổ đúng số mới vào đích được.</li>
+      <li>Đi hết vòng, ngựa phải dừng <b>đúng ở chân cầu thang</b> (ô ngay trước các bậc 1–5). Ví dụ còn 3 ô mà đổ ra 4 thì con ngựa đó không đi được.</li>
+      <li>Lên cầu thang: đứng ở chân, đổ ra số mấy thì lên bậc số đó (đổ 6 là lên thẳng đích). Đang ở bậc 3 thì phải đổ 4, 5 hoặc 6 mới lên tiếp, và không được vượt qua ngựa nhà.</li>
       <li>Thể thức <b>Nhanh</b>: về đích 2 ngựa là thắng. <b>Truyền thống</b>: phải về đủ 4 ngựa.</li>
       <li><b>2 xúc xắc:</b> mỗi viên dùng cho một nước đi riêng (một ngựa đi 2 lần hoặc 2 ngựa khác nhau). Có viên ra 1 hoặc 6 là xuất ngựa được. Ra đôi thì được đổ thêm. Bấm vào ô đích có số để chọn đi bằng viên nào.</li></ul>
       <h3>Chế độ chơi</h3><ul>
@@ -3031,6 +3372,27 @@
         toast(Fun.on() ? `Đã ghi nhận "${r.word}" rồi nha ${Math.random() < .5 ? 'ní' : 'fen'} 📝 Cảm ơn nhiều!` : `Đã ghi nhận "${r.word}". Cảm ơn bạn!`, 3500);
       } catch (e) { toast('Chưa gửi được, thử lại sau nhé (đã chạy schema.sql mới chưa?)', 4000); }
     };
+
+    // Đoán Ai
+    $('#btnGwStart').onclick = () => GwSolo.start();
+    $('#btnGwAll').onclick = () => GwAll.open();
+    $('#btnGwMore').onclick = () => GwAll.more();
+    $('#btnGwAuto').onclick = () => GwView.autoFlip();
+    $('#btnGwReset').onclick = () => GwView.resetAll();
+    $('#btnGwGuess').onclick = () => GwView.toggleGuess();
+    $('#btnGwQuit').onclick = () => { const r = Room.current; if (r && r.view === 'gw') { if (confirm('Bỏ cuộc? Bạn sẽ bị tính là thua.')) r.giveUp(); } else GwSolo.quit(); };
+    $$('#roomGwN button').forEach(b => b.onclick = () => {
+      const r = Room.current; if (!r) return;
+      if (!r.isHost) return toast('Chỉ chủ phòng được đổi cài đặt');
+      store.set('hp_gw_rn', +b.dataset.n); r.hostSettings({ gwn: +b.dataset.n });
+    });
+    setInterval(() => {
+      const r = Room.current, el = $('[data-gwclock]');
+      if (!r || r.view !== 'gw' || !r._gwClock || !r._gwClock.playing || !el) return;
+      const sec = Math.max(0, Math.ceil((r._gwClock.ms - (Date.now() - r._gwClock.at)) / 1000));
+      el.textContent = sec + 's'; el.classList.toggle('low', sec <= 5);
+    }, 250);
+    $('#btnGwNew').onclick = () => { const r = Room.current; if (r && r.view === 'gw') { if (confirm('Rời phòng?')) r.leave(); } else GwSolo.ready(); };
 
     // Cờ tỷ phú
     $('#btnTpStart').onclick = () => TpSolo.start();
@@ -3260,6 +3622,6 @@
     if (Auth.user) afterLogin(); else openModal('#dlgWelcome');
   }
 
-  window.__hp = { TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
+  window.__hp = { GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();

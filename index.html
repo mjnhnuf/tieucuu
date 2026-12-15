@@ -241,6 +241,57 @@
         </div>
       </div>
 
+      <!-- ===== Đoán Ai (Guess Who) ===== -->
+      <div class="view" id="view-gw" hidden>
+        <div id="gwSetup">
+          <p class="sub-title">Độ khó của máy</p>
+          <div class="pick-row" id="gwLevel">
+            <button data-l="easy"><span>🙂</span><b>Dễ</b><small>Máy hỏi lung tung</small></button>
+            <button data-l="hard" class="active"><span>🧠</span><b>Khó</b><small>Máy hỏi rất khôn</small></button>
+          </div>
+          <p class="sub-title">Số thẻ trên bàn</p>
+          <div class="pick-row three" id="gwSize">
+            <button data-n="20"><span>🃏</span><b>20 thẻ</b><small>Nhanh</small></button>
+            <button data-n="24" class="active"><span>🎴</span><b>24 thẻ</b><small>Chuẩn</small></button>
+            <button data-n="30"><span>🧩</span><b>30 thẻ</b><small>Khó nhằn</small></button>
+          </div>
+          <div class="tp-rules">
+            <b>Cách chơi</b>
+            <span>🕵️ Mỗi bên giữ bí mật 1 nhân vật trên bàn</span>
+            <span>❓ Đến lượt: hỏi 1 câu Có/Không, rồi lật úp những thẻ không khớp</span>
+            <span>🎯 Chắc rồi thì bấm "Chốt đoán". Đoán sai là thua luôn!</span>
+          </div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnGwStart">Vào ván</button></div>
+          <p class="muted center small" id="gwRecord"></p>
+          <div class="center-row"><button class="btn btn-ghost sm" id="btnGwAll">👀 Xem cả 1500 nhân vật</button></div>
+        </div>
+        <div id="gwPlay" hidden>
+          <div class="gw-top">
+            <div class="gw-side" id="gwMe"></div>
+            <div class="gw-turn" id="gwTurn"></div>
+            <div class="gw-side opp" id="gwOpp"></div>
+          </div>
+          <p class="play-msg" id="gwMsg" role="status" aria-live="polite"></p>
+          <div class="gw-board" id="gwBoard"></div>
+          <div class="gw-ask" id="gwAsk">
+            <div class="gw-tabs" id="gwTabs"></div>
+            <div class="gw-qs" id="gwQs"></div>
+          </div>
+          <div class="xq-actions">
+            <button class="btn btn-yellow sm" id="btnGwAuto">⚡ Lật theo câu trả lời</button>
+            <button class="btn btn-ghost sm" id="btnGwReset">↺ Lật lại tất cả</button>
+            <button class="btn btn-accent sm" id="btnGwGuess">🎯 Chốt đoán</button>
+            <button class="btn btn-ghost sm" id="btnGwQuit">🏳️ Bỏ cuộc</button>
+            <button class="btn btn-ghost sm" id="btnGwNew">Ván mới</button>
+          </div>
+          <ul class="gw-log" id="gwLog"></ul>
+          <div class="room-chat" id="gwChat" hidden>
+            <div class="mini-chat-log" id="gwChatLog"></div>
+            <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Nhắn cho đối thủ..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+        </div>
+      </div>
+
       <!-- ===== Cờ cá ngựa ===== -->
       <div class="view" id="view-ludo" hidden>
         <div id="ldSetup">
@@ -331,6 +382,7 @@
         <div class="room-settings">
           <div class="setting-row" id="roomVarRow" hidden><span>Loại cờ</span><div class="seg" id="roomVariant"><button data-v="tuong">Cờ tướng</button><button data-v="up">Cờ úp</button></div></div>
           <div class="setting-row" id="roomDiceRow" hidden><span>Xúc xắc</span><div class="seg" id="roomDiceN"><button data-d="1">1 viên</button><button data-d="2">2 viên</button></div></div>
+          <div class="setting-row" id="roomGwRow" hidden><span>Số thẻ</span><div class="seg" id="roomGwN"><button data-n="20">20</button><button data-n="24">24</button><button data-n="30">30</button></div></div>
           <div class="setting-row" id="roomGoalRow" hidden><span>Thể thức</span><div class="seg" id="roomGoal"><button data-g="2">Nhanh · 2 ngựa</button><button data-g="4">4 ngựa</button></div></div>
           <div class="setting-row" id="roomCatRow" hidden><span>Chủ đề</span><select class="select" id="roomCat"></select></div>
           <div class="setting-row"><span id="roomTimeLabel">Thời gian mỗi lượt</span><div class="seg" id="roomTime"></div></div>
@@ -452,11 +504,17 @@
     <ul class="tp-menu" id="tpMenuList"></ul>
   </dialog>
 
+  <dialog class="modal wide-modal" id="dlgGwAll">
+    <div class="modal-head"><div><h2>1500 nhân vật Đoán Ai</h2><small class="muted">Bấm vào thẻ để xem tên và tính cách</small></div><button class="close" data-close>✕</button></div>
+    <p class="muted small" id="gwAllInfo"></p>
+    <div class="gw-all" id="gwAllGrid"></div>
+    <div class="center-row"><button class="btn btn-ghost sm" id="btnGwMore">Xem thêm</button></div>
+  </dialog>
   <dialog class="modal wide-modal" id="dlgShop">
     <div class="modal-head"><h2>🛒 Cửa hàng</h2><span class="sheep-pill">🐑 <b id="shopSheep">0</b></span><button class="close" data-close>✕</button></div>
     <div class="shop-stage" id="shopStage">
       <span class="av" data-pid="__shopfrom">🐑</span>
-      <div class="shop-earn"><b>Kiếm cừu thế nào?</b><small>Mỗi câu Đố vui trả lời đúng hoặc mỗi từ Nối từ hợp lệ được <b>+2 🐑</b>. Cờ tướng và Cờ cá ngựa chỉ chơi cho vui, không tính cừu.</small></div>
+      <div class="shop-earn"><b>Kiếm cừu thế nào?</b><small>Mỗi câu Đố vui trả lời đúng hoặc mỗi từ Nối từ hợp lệ được <b>+2 🐑</b>. Cờ tướng, Cá ngựa, Cờ tỷ phú và Đoán Ai chỉ chơi cho vui, không tính cừu.</small></div>
       <span id="shopMe" data-pid="__shopme"></span>
     </div>
     <div class="tabs3" id="shopTabs"><button data-tab="throw" class="active">🍌 Đồ ném</button><button data-tab="sticker">😎 Sticker</button><button data-tab="frame">🖼️ Khung</button></div>
@@ -511,6 +569,7 @@
   <script src="pitch3d.js"></script>
   <script src="ludo.js"></script>
   <script src="typhu.js"></script>
+  <script src="guesswho.js"></script>
   <script src="shop.js"></script>
   <script src="app.js"></script>
 </body>
