@@ -205,6 +205,42 @@
         </div>
       </div>
 
+      <!-- ===== Cờ tỷ phú ===== -->
+      <div class="view" id="view-tp" hidden>
+        <div id="tpSetup">
+          <p class="sub-title">Số người chơi</p>
+          <div class="pick-row three" id="tpCount">
+            <button data-n="2"><span>👥</span><b>2 người</b><small>Bạn + 1 máy</small></button>
+            <button data-n="3"><span>👨‍👩‍👦</span><b>3 người</b><small>Bạn + 2 máy</small></button>
+            <button data-n="4" class="active"><span>🎉</span><b>4 người</b><small>Bạn + 3 máy</small></button>
+          </div>
+          <div class="tp-rules">
+            <b>Cách thắng</b>
+            <span>🏘️ Độc quyền 1 dãy đất trên một cạnh bàn</span>
+            <span>🏝️ Sở hữu đủ 4 khu du lịch</span>
+            <span>💸 Các đối thủ đều phá sản</span>
+          </div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnTpStart">Vào ván</button></div>
+          <p class="muted center small" id="tpRecord"></p>
+        </div>
+        <div id="tpPlay" hidden>
+          <div class="tp-seats" id="tpSeatsTop"></div>
+          <div class="tp-board-wrap"><div class="tp-board" id="tpBoard"></div></div>
+          <div class="tp-seats" id="tpSeatsBottom"></div>
+          <div class="tp-actions" id="tpActions"></div>
+          <ul class="tp-log" id="tpLog"></ul>
+          <div class="xq-actions">
+            <button class="btn btn-ghost sm" id="btnTpAuto">🤖 Tự chơi: tắt</button>
+            <button class="btn btn-ghost sm" id="btnTpQuit">🏳️ Bỏ cuộc</button>
+            <button class="btn btn-accent sm" id="btnTpNew">Ván mới</button>
+          </div>
+          <div class="room-chat" id="tpChat" hidden>
+            <div class="mini-chat-log" id="tpChatLog"></div>
+            <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+        </div>
+      </div>
+
       <!-- ===== Cờ cá ngựa ===== -->
       <div class="view" id="view-ludo" hidden>
         <div id="ldSetup">
@@ -411,6 +447,11 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="dlgTp">
+    <div class="modal-head"><h2 id="tpMenuTitle">Cờ tỷ phú</h2><button class="close" data-close>✕</button></div>
+    <ul class="tp-menu" id="tpMenuList"></ul>
+  </dialog>
+
   <dialog class="modal wide-modal" id="dlgShop">
     <div class="modal-head"><h2>🛒 Cửa hàng</h2><span class="sheep-pill">🐑 <b id="shopSheep">0</b></span><button class="close" data-close>✕</button></div>
     <div class="shop-stage" id="shopStage">
@@ -469,6 +510,7 @@
   <script src="xiangqi.js"></script>
   <script src="pitch3d.js"></script>
   <script src="ludo.js"></script>
+  <script src="typhu.js"></script>
   <script src="shop.js"></script>
   <script src="app.js"></script>
 </body>

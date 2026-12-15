@@ -16,9 +16,9 @@
   'use strict';
   const COLORS = [
     { id: 'r', name: 'Đỏ', hex: '#ff4d6d', dark: '#c9184a', soft: '#ffd6de' },
-    { id: 'g', name: 'Xanh lá', hex: '#2ec27e', dark: '#1a8a57', soft: '#cdf3df' },
-    { id: 'y', name: 'Vàng', hex: '#ffc233', dark: '#d99000', soft: '#fff0c2' },
     { id: 'b', name: 'Xanh dương', hex: '#3d8bff', dark: '#1f5fd1', soft: '#d6e6ff' },
+    { id: 'y', name: 'Vàng', hex: '#ffc233', dark: '#d99000', soft: '#fff0c2' },
+    { id: 'g', name: 'Xanh lá', hex: '#2ec27e', dark: '#1a8a57', soft: '#cdf3df' },
   ];
   // 52 ô đường đi theo chiều kim đồng hồ trên bàn 15x15 (hàng, cột)
   const TRACK = [
@@ -35,23 +35,27 @@
     [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
     [7, 0], [6, 0],
   ];
-  const START = [0, 13, 26, 39];          // ô xuất phát của từng màu (chỉ số trong TRACK)
+  // Đi NGƯỢC chiều kim đồng hồ (kiểu Việt Nam). Màu 0 chuồng trên trái, 1 trên phải, 2 dưới phải, 3 dưới trái.
+  // Ô xuất phát nằm ở đầu ngoài của nhánh cạnh chuồng; ô ngay phía sau nó là cửa vào đường về đích (cùng nhánh).
+  const START = [10, 23, 36, 49];         // ô xuất phát của từng màu (chỉ số trong TRACK)
+  const ORDER = [0, 3, 2, 1];             // thứ tự lượt theo chiều đi: trên trái → dưới trái → dưới phải → trên phải
   const HOME = [                           // 5 ô đường về đích của từng màu
-    [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
     [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
     [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
     [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+    [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
   ];
-  const GOAL_CELL = [[7, 6], [6, 7], [7, 8], [8, 7]];
+  const GOAL_CELL = [[6, 7], [7, 8], [8, 7], [7, 6]];
   const BASE = [                           // 4 chỗ đứng trong chuồng
     [[1.5, 1.5], [1.5, 3.5], [3.5, 1.5], [3.5, 3.5]],
     [[1.5, 10.5], [1.5, 12.5], [3.5, 10.5], [3.5, 12.5]],
     [[10.5, 10.5], [10.5, 12.5], [12.5, 10.5], [12.5, 12.5]],
     [[10.5, 1.5], [10.5, 3.5], [12.5, 1.5], [12.5, 3.5]],
   ];
-  const LAST_TRACK = 50, FIRST_HOME = 51, FINISH = 56;   // tiến độ: -1 chuồng, 0..50 đường, 51..55 về đích, 56 đích
+  // tiến độ: -1 chuồng, 0..51 đường (đi trọn 1 vòng), 52..56 về đích, 57 đích
+  const LAST_TRACK = 51, FIRST_HOME = 52, FINISH = 57;
 
-  const abs = (color, rel) => (START[color] + rel) % 52;
+  const abs = (color, rel) => ((START[color] - rel) % 52 + 52) % 52;
 
   // toạ độ (hàng, cột) của một con ngựa, để vẽ
   function cellOf(color, h, prog) {
@@ -65,6 +69,7 @@
     // seats: [{ id, name, avatar, color, isBot }]  (color 0..3, không trùng)
     const horses = {};
     for (const s of seats) horses[s.color] = [-1, -1, -1, -1];
+    seats = seats.slice().sort((a, b) => ORDER.indexOf(a.color) - ORDER.indexOf(b.color));
     return {
       seats: seats.map(s => ({ ...s, left: false })), horses, goal: goal === 2 ? 2 : 4, nd: dice === 2 ? 2 : 1,
       turn: 0, phase: 'roll', dice: null, left: [], moves: [], bonus: false, last: null, winner: null, rolls: 0, seq: 0, startedAt: now,
@@ -75,7 +80,7 @@
   function occupantAt(g, a) {
     for (const c in g.horses) {
       const hs = g.horses[c];
-      for (let i = 0; i < 4; i++) { const p = hs[i]; if (p >= 0 && p <= LAST_TRACK && abs(+c, p) === a) return { color: +c, h: i }; }
+      for (let i = 0; i < 4; i++) { const p = hs[i]; if (p >= 0 && p <= LAST_TRACK && abs(+c, p) === a) return { color: +c, h: i, p }; }
     }
     return null;
   }
@@ -206,7 +211,7 @@
       g.horses[c].forEach(p => {
         if (p < 0 || p > LAST_TRACK) return;
         const ap = abs(+c, p);
-        const dist = (a - ap + 52) % 52;
+        const dist = (ap - a + 52) % 52;     // đi ngược chiều: ngựa đối thủ đứng "sau" mình có chỉ số lớn hơn
         if (dist >= 1 && dist <= 6 && p + dist <= LAST_TRACK) d += 1;
       });
       // ngựa trong chuồng có thể xuất ra đá ô xuất phát
@@ -237,7 +242,7 @@
   const botPick = (g, rnd) => { const m = botMove(g, rnd); return m ? m.h : null; };
 
   const api = { COLORS, TRACK, START, HOME, BASE, GOAL_CELL, LAST_TRACK, FIRST_HOME, FINISH,
-    cellOf, newGame, legalMoves, roll, move, leave, botPick, botMove, progress, doneCount, alive, abs };
+    ORDER, cellOf, newGame, legalMoves, roll, move, leave, botPick, botMove, progress, doneCount, alive, abs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.LUDO = api;
 })(typeof window !== 'undefined' ? window : globalThis);

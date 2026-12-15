@@ -19,5 +19,7 @@ window.APP_CONFIG = {
   xqMoveOptions: [30, 60, 120],  // các lựa chọn thời gian mỗi nước
   ludoSeconds: 20,               // cờ cá ngựa online: thời gian mỗi lượt (hết giờ máy đi giúp)
   ludoSecondOptions: [15, 20, 30],
+  tpSeconds: 30,                 // cờ tỷ phú online: thời gian mỗi lượt (hết giờ máy làm giúp)
+  tpSecondOptions: [20, 30, 45],
   feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong
 };

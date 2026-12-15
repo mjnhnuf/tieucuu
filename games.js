@@ -35,6 +35,11 @@
       icon: tile('#7c5cff', '#5536d6', '<rect x="9" y="9" width="12" height="12" rx="3" fill="#ff4d6d"/><rect x="27" y="9" width="12" height="12" rx="3" fill="#2ec27e"/><rect x="9" y="25" width="12" height="12" rx="3" fill="#3d8bff"/><rect x="27" y="25" width="12" height="12" rx="3" fill="#ffc233"/><rect x="19" y="19" width="10" height="10" rx="2.5" fill="#fff"/><circle cx="24" cy="24" r="1.8" fill="#5536d6"/>'),
     },
     {
+      id: 'ty-phu', kind: 'tp', theme: 'tp', ready: true,
+      name: 'Cờ tỷ phú', short: 'Cờ tỷ phú', tag: '1–4 người',
+      icon: tile('#c9302c', '#8e1c18', '<rect x="10" y="9" width="28" height="28" rx="4" fill="#fbf1dc"/><rect x="15" y="14" width="18" height="18" rx="2" fill="#c9302c"/><text x="24" y="28.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="13" fill="#ffd34d">$</text><rect x="10" y="9" width="6" height="6" fill="#2e9e4f"/><rect x="32" y="31" width="6" height="6" fill="#1e6fd9"/>'),
+    },
+    {
       id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',
       icon: tile('#ff8a65', '#d84315', '<path d="M18 12v26M30 12v26M10 20h28M10 31h28" stroke="#fff" stroke-width="2.5" opacity=".75"/><circle cx="24" cy="25.5" r="3.6" stroke="#fff" stroke-width="2.4" fill="none"/>'),
     },
