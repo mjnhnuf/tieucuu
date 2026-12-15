@@ -23,5 +23,6 @@ window.APP_CONFIG = {
   tpSecondOptions: [20, 30, 45],
   gwSeconds: 45,                  // Đoán Ai: thời gian mỗi lượt (giây)
   gwSecondOptions: [30, 45, 60],
+  web3formsKey: 'c6dbc94d-a24a-4046-bea0-8f23fd5218ed',              // khóa Web3Forms (web3forms.com) để góp ý gửi về email. Có khóa này thì không dùng FormSubmit nữa
   feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong
 };

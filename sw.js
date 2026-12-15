@@ -1,6 +1,6 @@
 /* Tieu Cuu – service worker: cho phép cài app và chơi đơn khi mất mạng.
  * Mỗi lần cập nhật web, tăng số VERSION để điện thoại tải bản mới. */
-const VERSION = 'tieucuu-v15';
+const VERSION = 'tieucuu-v16';
 const CORE = [
   './', 'index.html', 'style.css', 'config.js', 'engine.js', 'games.js', 'quiz.js', 'xiangqi.js', 'xq-ai.js', 'pitch3d.js', 'three.min.js', 'ludo.js', 'typhu.js', 'guesswho.js', 'shop.js', 'app.js',
   'vi.txt', 'vi-bot.txt', 'en.json', 'en-bot.txt', 'en-extra.txt', 'quiz.json',

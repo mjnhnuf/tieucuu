@@ -3557,7 +3557,18 @@
       const btn = $('#fbSend'); btn.disabled = true; $('#fbStatus').textContent = 'Đang gửi...';
       // gửi song song email (FormSubmit) + lưu Supabase; cái nào xong trước báo thành công luôn, không bắt chờ
       const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(false), ms))]);
-      const mail = !CFG.feedbackEmail ? Promise.resolve(false) : (async () => {
+      const mail = CFG.web3formsKey ? (async () => {
+        // Web3Forms: gửi thẳng vào email đã đăng ký key, không cần bấm kích hoạt
+        try {
+          const r = await fetch('https://api.web3forms.com/submit', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ access_key: CFG.web3formsKey, subject: data._subject, from_name: 'Tieu Cuu', 'Loại': data.loai, 'Tên': data.ten || 'Ẩn danh',
+              'Liên hệ': data.lien_he || '(không để lại)', 'Nội dung': data.noi_dung, 'Game': data.game, 'Chế độ': data.che_do, 'Trang': data.trang, 'Thiết bị': data.thiet_bi, 'Lúc': data.luc }) });
+          const j = await r.json().catch(() => ({}));
+          if (!j.success) { console.warn('Web3Forms chưa gửi được:', j.message || r.status); return false; }
+          return true;
+        } catch (err) { console.warn('Web3Forms', err); return false; }
+      })() : !CFG.feedbackEmail ? Promise.resolve(false) : (async () => {
         try {
           const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(CFG.feedbackEmail), {
             method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) });
