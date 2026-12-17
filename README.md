@@ -167,7 +167,7 @@ Sau khi có địa chỉ web, nhớ cập nhật Site URL và Redirect URLs tron
 
 ## 7d. Hình quân cờ
 
-Hình quân Cờ tướng (`xq-*.webp`), cá ngựa (`ld-*.webp`) và vân đá, gỗ (`marble.webp`, `jade.webp`, `wood.webp`) nằm trong thư mục `img/` (bản đưa lên GitHub thì nằm chung thư mục gốc). Muốn đổi hình thì thay file cùng tên.
+Hình nằm trong thư mục `img/` (bản đưa lên GitHub thì nằm chung thư mục gốc). Để ít file, hình cùng loại được ghép chung một tấm: `xq.webp` (16 quân cờ tướng: 8 cột tướng–sĩ–tượng–xe–mã–pháo–tốt–mặt úp, hàng trên đỏ, hàng dưới đen), `tp-cards.webp` (32 lá Cơ hội rồi Khí vận, 4 cột), `home.webp` (7 sticker Hội Tieu Cuu, mỗi ô vuông). Ngoài ra còn cá ngựa (`ld-*.webp`), vân đá, gỗ (`marble.webp`, `jade.webp`, `wood.webp`) và ảnh cờ tỷ phú (`tp-city.webp`, `tp-back-*.webp`). Bản đưa lên GitHub còn gộp các file code vào một file `app.js`.
 
 ## 8. Cài như app trên điện thoại (PWA)
 

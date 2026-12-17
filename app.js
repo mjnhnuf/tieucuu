@@ -1,3 +1,2520 @@
+/* ===== engine.js ===== */
+/*
+ * Engine nối từ — logic thuần, không phụ thuộc giao diện.
+ * Dùng được cả trên trình duyệt (window.Engine) và Node (require).
+ */
+(function (root) {
+  'use strict';
+
+  const VI_LETTERS = 'a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ';
+  const VI_SYL_LETTERS = new RegExp('^[' + VI_LETTERS + ']+$');
+  // Âm tiết tiếng Việt hợp lệ: (phụ âm đầu) + nguyên âm + (phụ âm cuối). Chặn kiểu nửa Việt nửa Anh như "tụt mood".
+  const VI_SYL_SHAPE = /^(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|b|c|d|đ|g|h|k|l|m|n|p|r|s|t|v|x)?[aăâeêioôơuưy]{1,3}(?:ch|ng|nh|c|m|n|p|t)?$/;
+  const detone = s => s.normalize('NFD').replace(/[\u0300\u0301\u0303\u0309\u0323]/g, '').normalize('NFC');
+  const VI_SYL = { test: s => VI_SYL_LETTERS.test(s) && VI_SYL_SHAPE.test(detone(s)) };
+  const EN_WORD = /^[a-z]+$/;
+  const EN_MIN = 2;
+
+  // "hòa" và "hoà", "thủy" và "thuỷ" được coi là một
+  const VI_TONE = {
+    'òa': 'oà', 'óa': 'oá', 'ỏa': 'oả', 'õa': 'oã', 'ọa': 'oạ',
+    'òe': 'oè', 'óe': 'oé', 'ỏe': 'oẻ', 'õe': 'oẽ', 'ọe': 'oẹ',
+    'ùy': 'uỳ', 'úy': 'uý', 'ủy': 'uỷ', 'ũy': 'uỹ', 'ụy': 'uỵ',
+  };
+  const VI_TONE_RE = new RegExp('(' + Object.keys(VI_TONE).join('|') + ')(?= |$)', 'g');
+
+  function normalize(lang, raw) {
+    let s = String(raw || '').normalize('NFC').toLowerCase().trim();
+    if (lang === 'vi') return s.replace(/\s+/g, ' ').replace(VI_TONE_RE, m => VI_TONE[m]);
+    return s.replace(/\s+/g, '');
+  }
+
+  function headOf(lang, w) { return lang === 'vi' ? w.split(' ')[0] : w[0]; }
+  function tailOf(lang, w) {
+    if (lang === 'vi') { const p = w.split(' '); return p[p.length - 1]; }
+    return w[w.length - 1];
+  }
+
+  /* ---------------- Từ điển ----------------
+   * vi: allWords = mảng từ;  en: allWords = { word: [ipa, nghĩa, loại từ n/v/a] }
+   */
+  class Dictionary {
+    // extraWords: từ có thật nhưng chưa có nghĩa tiếng Việt (vẫn được chấp nhận)
+    constructor(lang, allWords, botWords, extraWords) {
+      this.lang = lang;
+      this.info = new Map();
+      if (Array.isArray(allWords)) for (const w of allWords) { const n = normalize(lang, w); if (n) this.info.set(n, null); }
+      else for (const k in allWords) if (k !== '__forms') this.info.set(normalize(lang, k), allWords[k]);
+      // dạng bất quy tắc: went -> go, children -> child
+      this.forms = (!Array.isArray(allWords) && allWords.__forms) || {};
+      if (extraWords) for (const w of extraWords) { const n = normalize(lang, w); if (n && !this.info.has(n)) this.info.set(n, null); }
+      this.byHead = new Map();
+      for (const w of this.info.keys()) {
+        const h = headOf(lang, w);
+        if (!this.byHead.has(h)) this.byHead.set(h, []);
+        this.byHead.get(h).push(w);
+      }
+      const list = (botWords && botWords.length ? botWords : [...this.info.keys()])
+        .map(w => normalize(lang, w)).filter(w => this.info.has(w));
+      this.botList = list;
+      this.botByHead = new Map();
+      for (const w of list) {
+        const h = headOf(lang, w);
+        if (!this.botByHead.has(h)) this.botByHead.set(h, []);
+        this.botByHead.get(h).push(w);
+      }
+    }
+
+    // Tìm từ gốc: tiếng Anh chấp nhận số nhiều (cats, boxes, cities) và động từ chia (played, running)
+    resolve(w) {
+      const direct = this.info.has(w);
+      if (direct && (this.lang !== 'en' || this.info.get(w))) return { word: w, base: w };
+      if (this.lang !== 'en') return null;
+      const r = this._inflect(w);
+      // ưu tiên từ gốc có nghĩa (games -> game); không có thì vẫn nhận từ như đã viết
+      if (r && this.info.get(r.base)) return r;
+      return direct ? { word: w, base: w } : r;
+    }
+    _inflect(w) {
+      const irr = this.forms[w];
+      if (irr && this.info.has(irr)) return { word: w, base: irr, form: 'dạng khác' };
+      const tries = [];
+      const add = (b, need, label) => tries.push([b, need, label]);
+      if (w.endsWith('ies')) add(w.slice(0, -3) + 'y', 'nv', 'số nhiều');
+      if (w.endsWith('es')) add(w.slice(0, -2), 'nv', 'số nhiều');
+      if (w.endsWith('s')) add(w.slice(0, -1), 'nv', 'số nhiều');
+      if (w.endsWith('ied')) add(w.slice(0, -3) + 'y', 'v', 'quá khứ');
+      if (w.endsWith('ed')) {
+        add(w.slice(0, -2), 'v', 'quá khứ'); add(w.slice(0, -1), 'v', 'quá khứ');
+        if (w.length > 5 && w[w.length - 3] === w[w.length - 4]) add(w.slice(0, -3), 'v', 'quá khứ');
+      }
+      if (w.endsWith('ing')) {
+        add(w.slice(0, -3), 'v', 'đang'); add(w.slice(0, -3) + 'e', 'v', 'đang');
+        if (w.length > 6 && w[w.length - 4] === w[w.length - 5]) add(w.slice(0, -4), 'v', 'đang');
+      }
+      const found = [];
+      for (const [b, need, label] of tries) {
+        const inf = this.info.get(b);
+        if (b.length >= EN_MIN && this.info.has(b) && (!inf || !inf[2] || [...need].some(c => inf[2].includes(c)))) {
+          // số nhiều chỉ áp dụng cho danh từ; động từ ngôi 3 thì dùng nhãn khác
+          const lab = label === 'số nhiều' && inf && inf[2] && !inf[2].includes('n') ? 'ngôi 3' : label;
+          found.push({ word: w, base: b, form: lab, rank: (inf && inf[1] ? 100 : 0) + b.length });
+        }
+      }
+      if (!found.length) return null;
+      found.sort((a, b) => b.rank - a.rank);   // ưu tiên từ gốc có nghĩa và dài nhất (games -> game, không phải gam)
+      const { rank, ...best } = found[0];
+      return best;
+    }
+    has(w) { return !!this.resolve(w); }
+    // Thông tin hiển thị: { ipa, mean, base, form }
+    meaning(w) {
+      const r = this.resolve(w); if (!r) return null;
+      const inf = this.info.get(r.base) || ['', '', ''];
+      return { ipa: inf[0], mean: inf[1], base: r.base, form: r.form || null };
+    }
+    continuations(head) { return this.byHead.get(head) || []; }
+    randomStart(rng = Math.random) {
+      for (let i = 0; i < 300; i++) {
+        const w = this.botList[Math.floor(rng() * this.botList.length)];
+        if ((this.botByHead.get(tailOf(this.lang, w)) || []).length >= 4) return w;
+      }
+      return this.botList[0];
+    }
+  }
+
+  /* ---------------- Ván chơi nhiều người ---------------- */
+  function createGame({ lang = 'vi', turnSeconds = 20, players = [] }) {
+    return {
+      id: Math.random().toString(36).slice(2, 10),
+      lang,
+      turnMs: turnSeconds * 1000,
+      players: players.map(p => ({ id: p.id, name: p.name, isBot: !!p.isBot, alive: true, score: 0 })),
+      turn: 0,
+      currentWord: null,
+      chain: [],
+      used: [],
+      status: 'waiting',
+      deadline: 0,
+      winner: null,
+      log: [],
+    };
+  }
+  const clone = s => JSON.parse(JSON.stringify(s));
+  const alivePlayers = s => s.players.filter(p => p.alive);
+  const currentPlayer = s => s.players[s.turn] || null;
+  function nextAliveIndex(s, from) {
+    const n = s.players.length;
+    for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (s.players[i].alive) return i; }
+    return from;
+  }
+
+  function startGame(state, dict, now, rng = Math.random) {
+    const s = clone(state);
+    s.status = 'playing';
+    s.players.forEach(p => { p.alive = true; p.score = 0; });
+    const first = dict.randomStart(rng);
+    s.currentWord = first;
+    s.chain = [{ word: first, by: null }];
+    s.used = [first];
+    s.turn = Math.floor(rng() * s.players.length);
+    s.deadline = now + s.turnMs;
+    s.winner = null;
+    s.log = [{ t: 'start', word: first }];
+    return s;
+  }
+
+  // Kiểm tra một từ có nối hợp lệ sau `current` hay không (dùng chung cho mọi chế độ)
+  function checkWord(lang, dict, current, used, raw) {
+    const vi = lang === 'vi';
+    const word = normalize(lang, raw);
+    if (!word) return { ok: false, reason: vi ? 'Bạn chưa nhập từ' : 'Bạn chưa nhập từ' };
+    if (vi) {
+      const parts = word.split(' ');
+      if (parts.length !== 2) return { ok: false, word, reason: 'Phải là từ ghép gồm đúng 2 tiếng' };
+      if (!parts.every(p => VI_SYL.test(p))) return { ok: false, word, reason: 'Chỉ nhận tiếng Việt, không nhận kiểu nửa Việt nửa Anh' };
+    } else {
+      if (!EN_WORD.test(word)) return { ok: false, word, reason: 'Chỉ gồm chữ a–z, một từ' };
+      if (word.length < EN_MIN) return { ok: false, word, reason: 'Từ phải có ít nhất 2 chữ cái' };
+    }
+    const need = tailOf(lang, current);
+    if (headOf(lang, word) !== need) return { ok: false, word, reason: `Phải bắt đầu bằng "${need}"` };
+    if (vi) {
+      const prev = current.split(' ');
+      if (word === prev[1] + ' ' + prev[0]) return { ok: false, word, reason: 'Không được đảo ngược từ vừa dùng' };
+    }
+    if (used.includes(word)) return { ok: false, word, reason: 'Từ này đã được dùng rồi' };
+    if (!vi) {
+      const r = dict.resolve(word);
+      if (r && r.base !== word && r.form !== 'dạng khác' && used.includes(r.base)) return { ok: false, word, reason: `"${r.base}" đã được dùng rồi` };
+    }
+    if (!dict.has(word)) return { ok: false, word, reason: vi ? 'Từ không có nghĩa hoặc không có trong từ điển' : 'Từ không có nghĩa hoặc không có trong từ điển' };
+    return { ok: true, word };
+  }
+
+  function validateMove(s, dict, playerId, raw) {
+    if (s.status !== 'playing') return { ok: false, reason: 'Ván chơi chưa bắt đầu' };
+    const cur = currentPlayer(s);
+    if (!cur || cur.id !== playerId) return { ok: false, reason: 'Chưa tới lượt bạn' };
+    return checkWord(s.lang, dict, s.currentWord, s.used, raw);
+  }
+
+  function applyMove(state, playerId, word, now) {
+    const s = clone(state);
+    s.players[s.turn].score += 1;
+    s.currentWord = word;
+    s.chain.push({ word, by: playerId });
+    s.used.push(word);
+    s.turn = nextAliveIndex(s, s.turn);
+    s.deadline = now + s.turnMs;
+    s.log = [{ t: 'word', by: playerId, word }];
+    return s;
+  }
+
+  function eliminate(state, playerId, now, why = 'timeout') {
+    const s = clone(state);
+    const idx = s.players.findIndex(p => p.id === playerId);
+    if (idx < 0 || !s.players[idx].alive || s.status !== 'playing') return s;
+    s.players[idx].alive = false;
+    s.log = [{ t: 'out', by: playerId, why }];
+    const alive = alivePlayers(s);
+    if (alive.length <= 1) {
+      s.status = 'ended'; s.winner = alive[0] ? alive[0].id : null; s.deadline = 0;
+      return s;
+    }
+    if (idx === s.turn) { s.turn = nextAliveIndex(s, s.turn); s.deadline = now + s.turnMs; }
+    return s;
+  }
+
+  function tick(state, now) {
+    if (state.status !== 'playing' || now < state.deadline) return null;
+    return eliminate(state, currentPlayer(state).id, now, 'timeout');
+  }
+
+  /* ---------------- Máy chơi & gợi ý ---------------- */
+  function candidatesFor(lang, dict, current, used, pool) {
+    const need = tailOf(lang, current);
+    const prev = lang === 'vi' ? current.split(' ') : null;
+    return (pool === 'all' ? dict.continuations(need) : (dict.botByHead.get(need) || []))
+      .filter(w => !used.includes(w) && !(prev && w === prev[1] + ' ' + prev[0]));
+  }
+  // Chọn một từ hay để nối (tránh từ cụt để ván kéo dài)
+  function pickWord(lang, dict, current, used, rng = Math.random) {
+    let c = candidatesFor(lang, dict, current, used, 'bot');
+    if (!c.length) c = candidatesFor(lang, dict, current, used, 'all');
+    if (!c.length) return null;
+    const live = c.filter(w => dict.continuations(tailOf(lang, w)).length > 1);
+    const arr = live.length ? live : c;
+    return arr[Math.floor(rng() * arr.length)];
+  }
+  function botMove(s, dict, rng = Math.random) { return pickWord(s.lang, dict, s.currentWord, s.used, rng); }
+
+  const Engine = {
+    normalize, headOf, tailOf, Dictionary, checkWord, pickWord,
+    createGame, startGame, validateMove, applyMove, eliminate, tick, botMove,
+    alivePlayers, currentPlayer,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
+  else root.Engine = Engine;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+/* ===== games.js ===== */
+/*
+ * Danh sách game trên web. Thêm game mới: thêm một mục vào GAMES.
+ * ready: false  -> hiện nhãn "Sắp ra mắt".
+ * kind: 'chain' (nối từ) | 'quiz' (đố vui) | 'xq' (cờ tướng) | 'ludo' (cờ cá ngựa) | 'tp' (cờ tỷ phú) | 'gw' (Đoán Ai).  theme: bộ màu trong style.css (body[data-game=...]).
+ */
+(function () {
+  const tile = (bg, shade, inner) =>
+    `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="41" rx="12" fill="${shade}"/><rect x="2" y="2" width="44" height="40" rx="12" fill="${bg}"/><rect x="8" y="5" width="32" height="7" rx="3.5" fill="#fff" opacity=".22"/>${inner}</svg>`;
+  const txt = (t, size = 20, y = 30) => `<text x="24" y="${y}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="${size}" fill="#fff">${t}</text>`;
+
+  window.GAMES = [
+    {
+      id: 'noi-tu-vi', kind: 'chain', theme: 'vi', lang: 'vi', ready: true,
+      name: 'Nối từ Tiếng Việt', short: 'Nối từ Việt', tag: '2–7 người',
+      icon: tile('#ff5c9a', '#c2185b', txt('Ă', 22, 31) + '<circle cx="36" cy="34" r="4" fill="#fff"/><circle cx="12" cy="34" r="4" fill="#fff" opacity=".6"/>'),
+    },
+    {
+      id: 'noi-tu-en', kind: 'chain', theme: 'en', lang: 'en', ready: true,
+      name: 'Nối từ Tiếng Anh', short: 'Nối từ Anh', tag: '2–7 người',
+      icon: tile('#9b6bff', '#6237c8', txt('Ab', 19, 30) + '<path d="M14 36h20" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>'),
+    },
+    {
+      id: 'do-vui', kind: 'quiz', theme: 'quiz', ready: true,
+      name: 'Đố vui', short: 'Đố vui', tag: '1–7 người',
+      icon: tile('#ff7a59', '#d9502f', txt('?', 27, 33) + '<circle cx="37" cy="13" r="3" fill="#fff" opacity=".7"/><circle cx="11" cy="35" r="2.4" fill="#fff" opacity=".6"/>'),
+    },
+    {
+      id: 'co-tuong', kind: 'xq', theme: 'xq', ready: true,
+      name: 'Cờ tướng · Cờ úp', short: 'Cờ tướng', tag: '1–2 người',
+      icon: `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="41" rx="12" fill="#b42328"/><rect x="2" y="2" width="44" height="40" rx="12" fill="#e5484d"/><rect x="8" y="5" width="32" height="7" rx="3.5" fill="#fff" opacity=".22"/><circle cx="24" cy="23" r="13" fill="#fbe7c3" stroke="#c9a46a" stroke-width="2"/><circle cx="24" cy="23" r="10" fill="none" stroke="#c62828" stroke-width="1.5"/><text x="24" y="29" text-anchor="middle" font-family="KaiTi,STKaiti,serif" font-weight="900" font-size="16" fill="#c62828">帥</text></svg>`,
+    },
+    {
+      id: 'ca-ngua', kind: 'ludo', theme: 'ludo', ready: true,
+      name: 'Cờ cá ngựa', short: 'Cá ngựa', tag: '1–4 người',
+      icon: tile('#7c5cff', '#5536d6', '<rect x="9" y="9" width="12" height="12" rx="3" fill="#ff4d6d"/><rect x="27" y="9" width="12" height="12" rx="3" fill="#2ec27e"/><rect x="9" y="25" width="12" height="12" rx="3" fill="#3d8bff"/><rect x="27" y="25" width="12" height="12" rx="3" fill="#ffc233"/><rect x="19" y="19" width="10" height="10" rx="2.5" fill="#fff"/><circle cx="24" cy="24" r="1.8" fill="#5536d6"/>'),
+    },
+    {
+      id: 'ty-phu', kind: 'tp', theme: 'tp', ready: true,
+      name: 'Cờ tỷ phú', short: 'Cờ tỷ phú', tag: '1–4 người',
+      icon: tile('#c9302c', '#8e1c18', '<rect x="10" y="9" width="28" height="28" rx="4" fill="#fbf1dc"/><rect x="15" y="14" width="18" height="18" rx="2" fill="#c9302c"/><text x="24" y="28.5" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="13" fill="#ffd34d">$</text><rect x="10" y="9" width="6" height="6" fill="#2e9e4f"/><rect x="32" y="31" width="6" height="6" fill="#1e6fd9"/>'),
+    },
+    {
+      id: 'doan-ai', kind: 'gw', theme: 'gw', ready: true,
+      name: 'Đoán Ai', short: 'Đoán Ai', tag: '1–2 người',
+      icon: tile('#ff8fb8', '#e2508f', '<rect x="9" y="11" width="13" height="16" rx="3" fill="#fff"/><rect x="26" y="11" width="13" height="16" rx="3" fill="#fff" opacity=".55"/><circle cx="15.5" cy="18" r="4" fill="#ffd6b8"/><path d="M11.5 17 Q15.5 11 19.5 17" fill="#4b2a3a"/><circle cx="32.5" cy="18" r="4" fill="#ffd6b8" opacity=".7"/><text x="24" y="40" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="12" fill="#fff">?</text>'),
+    },
+    {
+      id: 'caro', ready: false, name: 'Caro', short: 'Caro', tag: 'Sắp ra mắt',
+      icon: tile('#ff8a65', '#d84315', '<path d="M18 12v26M30 12v26M10 20h28M10 31h28" stroke="#fff" stroke-width="2.5" opacity=".75"/><circle cx="24" cy="25.5" r="3.6" stroke="#fff" stroke-width="2.4" fill="none"/>'),
+    },
+    {
+      id: 'sudoku', ready: false, name: 'Sudoku', short: 'Sudoku', tag: 'Sắp ra mắt',
+      icon: tile('#4fc3f7', '#0277bd', '<rect x="11" y="10" width="26" height="26" rx="4" fill="#fff" opacity=".9"/>' + '<text x="24" y="29" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="15" fill="#0277bd">7</text>'),
+    },
+    {
+      id: 'ghep-chu', ready: false, name: 'Xếp chữ', short: 'Xếp chữ', tag: 'Sắp ra mắt',
+      icon: tile('#ffca28', '#e09c00', '<rect x="9" y="15" width="13" height="15" rx="3" fill="#fff"/><rect x="26" y="15" width="13" height="15" rx="3" fill="#fff" transform="rotate(8 32 22)"/>' + '<text x="15.5" y="27" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="11" fill="#e09c00">C</text><text x="32.5" y="27.5" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="11" fill="#e09c00" transform="rotate(8 32 22)">H</text>'),
+    },
+
+  ];
+
+  // Icon game dạng ảnh: 10 ô trong img/gicons.webp, theo thứ tự dưới đây (icon vẽ bằng SVG ở trên chỉ còn để dự phòng)
+  const ICON_ORDER = ['noi-tu-vi', 'noi-tu-en', 'do-vui', 'co-tuong', 'ca-ngua', 'ty-phu', 'doan-ai', 'caro', 'sudoku', 'ghep-chu'];
+  window.GAMES.forEach(g => {
+    const i = ICON_ORDER.indexOf(g.id);
+    if (i >= 0) g.icon = `<i class="gimg" role="img" aria-label="${g.name}" style="background-position:${(i * 100 / 9).toFixed(3)}% 0"></i>`;
+  });
+})();
+
+;
+/* ===== quiz.js ===== */
+/*
+ * Đố vui — ngân hàng câu hỏi và bộ tạo câu hỏi.
+ * - Câu hỏi soạn sẵn: quiz.json  ([chủ đề, câu hỏi, đáp án đúng, sai1, sai2, sai3, giải thích?])
+ * - Câu hỏi tự sinh: Từ vựng Anh (từ từ điển Anh–Việt) và Toán nhanh
+ */
+(function () {
+  'use strict';
+
+  const CATS = [
+    { id: 'mix', name: 'Tổng hợp', icon: '🎲' },
+    { id: 'vn', name: 'Việt Nam', icon: '🏯' },
+    { id: 'sci', name: 'Khoa học', icon: '🔬' },
+    { id: 'world', name: 'Thế giới', icon: '🌍' },
+    { id: 'nature', name: 'Thiên nhiên', icon: '🐾' },
+    { id: 'idiom', name: 'Ca dao, thành ngữ', icon: '📜' },
+    { id: 'riddle', name: 'Đố mẹo', icon: '🧩' },
+    { id: 'fun', name: 'Thể thao, giải trí', icon: '⚽' },
+    { id: 'vocab', name: 'Từ vựng Anh', icon: '🔤' },
+    { id: 'math', name: 'Toán tư duy', icon: '🧮' },
+  ];
+  const catName = id => (CATS.find(c => c.id === id) || CATS[0]).name;
+
+  const shuffle = (arr, rng = Math.random) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const pick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length)];
+
+  // Tạo câu hỏi từ [đúng, sai, sai, sai]: trộn vị trí đáp án
+  function build(c, q, right, wrongs, e, rng) {
+    const opts = shuffle([right, ...wrongs], rng);
+    return { c, q, o: opts, a: opts.indexOf(right), e: e || '' };
+  }
+
+  /* ---------- Toán tư duy (bài toán có lời, không hỏi kiểu 8 × 5) ---------- */
+  function mathQ(rng = Math.random) {
+    const R = (a, b) => a + Math.floor(rng() * (b - a + 1));
+    const P = arr => arr[Math.floor(rng() * arr.length)];
+    const nums = (ans, cands) => {   // đáp án sai: các giá trị gần đúng / lỗi tính thường gặp
+      const w = [];
+      for (const c of shuffle(cands, rng)) if (c !== ans && c > 0 && !w.includes(c)) { w.push(c); if (w.length === 3) break; }
+      let d = 1; while (w.length < 3) { const c = ans + d * (w.length % 2 ? -1 : 1) * Math.max(1, Math.round(ans * .1)); if (c > 0 && c !== ans && !w.includes(c)) w.push(c); d++; }
+      return w;
+    };
+    const t = R(0, 7);
+    if (t === 0) {               // vận tốc trung bình
+      const v = P([36, 40, 45, 48, 50, 54, 60, 72]), [h, m] = P([[1, 30], [2, 30], [1, 15], [2, 15], [3, 20], [1, 45]]);
+      const time = h + m / 60, d = Math.round(v * time);
+      if (Math.abs(d - v * time) > 1e-9) return mathQ(rng);
+      return build('math', `Một ô tô đi quãng đường ${d} km hết ${h} giờ ${m} phút. Vận tốc trung bình của ô tô là bao nhiêu?`,
+        `${v} km/h`, nums(v, [Math.round(d / (h + m / 100)), Math.round(d / h), v + 5, v - 6]).map(x => `${x} km/h`), `${d} km : ${time} giờ = ${v} km/h`, rng);
+    }
+    if (t === 1) {               // tăng rồi giảm cùng một tỉ lệ phần trăm
+      const p = P([10, 20, 30, 40, 50]), ans = p * p / 100;
+      return build('math', `Giá một món hàng tăng ${p}%, sau đó lại giảm ${p}%. So với giá ban đầu, giá cuối cùng thay đổi thế nào?`,
+        `Giảm ${ans}%`, [`Không đổi`, `Tăng ${ans}%`, `Giảm ${p}%`, `Giảm ${p / 2}%`].filter(x => x !== `Giảm ${ans}%`).slice(0, 3), `(1 + ${p / 100}) × (1 − ${p / 100}) = ${1 - ans / 100}`.replace(/\./g, ','), rng);
+    }
+    if (t === 2) {               // bài toán tuổi
+      const c = R(5, 12), x = R(3, 15), m = 2 * c + x;
+      return build('math', `Năm nay mẹ ${m} tuổi, con ${c} tuổi. Sau bao nhiêu năm nữa thì tuổi mẹ gấp đôi tuổi con?`,
+        `${x} năm`, nums(x, [x + 2, x - 2, m - c, Math.round(m / 2) - c, x + 5]).map(n => `${n} năm`), `${m} + ${x} = 2 × (${c} + ${x})`, rng);
+    }
+    if (t === 3) {               // dãy số
+      const k = R(0, 4); let seq, nxt, why;
+      if (k === 0) { const a = R(2, 9), d = R(3, 12); seq = [0, 1, 2, 3, 4].map(i => a + d * i); nxt = a + 5 * d; why = `Mỗi số hơn số trước ${d}.`; }
+      else if (k === 1) { const a = R(2, 5), q = R(2, 3); seq = [0, 1, 2, 3, 4].map(i => a * q ** i); nxt = a * q ** 5; why = `Mỗi số gấp ${q} lần số trước.`; }
+      else if (k === 2) { const s0 = R(1, 4); seq = [0, 1, 2, 3, 4].map(i => (s0 + i) ** 2); nxt = (s0 + 5) ** 2; why = 'Các số chính phương liên tiếp.'; }
+      else if (k === 3) { const a = R(1, 6); seq = [a]; for (let i = 1; i < 5; i++) seq.push(seq[i - 1] + i + 1); nxt = seq[4] + 6; why = 'Khoảng cách tăng dần 2, 3, 4, 5, 6.'; }
+      else { const a = R(1, 3), b2 = R(2, 4); seq = [a, b2]; for (let i = 2; i < 6; i++) seq.push(seq[i - 1] + seq[i - 2]); nxt = seq[5]; seq = seq.slice(0, 5); why = 'Mỗi số bằng tổng hai số liền trước.'; }
+      return build('math', `Số tiếp theo của dãy ${seq.join(', ')}, … là số nào?`, String(nxt),
+        nums(nxt, [nxt + 1, nxt - 1, nxt + 2, seq[4] * 2, nxt + (seq[4] - seq[3])]).map(String), why, rng);
+    }
+    if (t === 4) {               // làm chung công việc
+      const [a, b, ans] = P([[3, 6, '2 giờ'], [4, 12, '3 giờ'], [6, 12, '4 giờ'], [2, 6, '1 giờ 30 phút'], [10, 15, '6 giờ'], [6, 3, '2 giờ'], [12, 4, '3 giờ'], [20, 30, '12 giờ']]);
+      return build('math', `Một mình An làm xong công việc trong ${a} giờ, một mình Bình làm xong trong ${b} giờ. Nếu hai người cùng làm thì xong trong bao lâu?`,
+        ans, shuffle([...new Set([`${String((a + b) / 2).replace('.', ',')} giờ`, `${a + b} giờ`, `${Math.min(a, b)} giờ`, `${Math.abs(a - b) || 1} giờ`, `${Math.max(a, b)} giờ`, `1 giờ`])].filter(x => x !== ans), rng).slice(0, 3), 'Mỗi giờ cả hai làm được 1/a + 1/b công việc.', rng);
+    }
+    if (t === 5) {               // điểm trung bình
+      const n = R(3, 5), avg = R(6, 8), target = avg + 1, need = target * (n + 1) - avg * n;
+      if (need > 10) return mathQ(rng);
+      return build('math', `Điểm trung bình ${n} bài kiểm tra của Lan là ${avg}. Bài thứ ${n + 1} Lan cần bao nhiêu điểm để điểm trung bình cả ${n + 1} bài là ${target}?`,
+        String(need), [...new Set([need - 1, need - 2, need + 1, target, target + 1, avg, need - 3])].filter(x => x !== need && x >= 0 && x <= 10).slice(0, 3).map(String), `${target} × ${n + 1} − ${avg} × ${n} = ${need}`, rng);
+    }
+    if (t === 6) {               // hình học
+      const [x, y, z] = P([[3, 4, 5], [6, 8, 10], [5, 12, 13], [8, 15, 17], [9, 12, 15], [12, 16, 20]]);
+      if (rng() < .5) return build('math', `Tam giác vuông có hai cạnh góc vuông dài ${x} cm và ${y} cm. Cạnh huyền dài bao nhiêu?`,
+        `${z} cm`, nums(z, [x + y, z + 1, z - 1, z + 2]).map(n => `${n} cm`), `√(${x}² + ${y}²) = ${z}`, rng);
+      const p = R(5, 15) * 4, side = p / 4;
+      return build('math', `Một hình vuông có chu vi ${p} cm. Diện tích hình vuông đó là bao nhiêu?`, `${side * side} cm²`,
+        nums(side * side, [p * 2, p, side * 4 * 2, (side + 1) ** 2]).map(n => `${n} cm²`), `Cạnh = ${p} : 4 = ${side} cm`, rng);
+    }
+    // lãi kép
+    const [pv, r, ans, w] = P([[100, 10, 121, [120, 110, 122]], [200, 5, 220.5, [220, 210, 221]], [50, 20, 72, [70, 60, 74]], [100, 20, 144, [140, 120, 124]]]);
+    return build('math', `Gửi tiết kiệm ${pv} triệu đồng, lãi suất ${r}%/năm, tiền lãi năm đầu được gộp vào vốn (lãi kép). Sau 2 năm, tổng số tiền là bao nhiêu?`,
+      `${String(ans).replace('.', ',')} triệu`, w.map(n => `${n} triệu`), `${pv} × (1 + ${r / 100})² = ${String(ans).replace('.', ',')}`, rng);
+  }
+
+  /* ---------- Từ vựng Anh (từ điển Anh–Việt của game nối từ) ---------- */
+  function vocabPool(dict) {
+    if (dict._quizPool) return dict._quizPool;
+    const pool = [];
+    for (const w of dict.botList) {
+      const inf = dict.info.get(w);
+      if (!inf || w.length < 5 || !inf[2] || !inf[1] || inf[1].length > 42) continue;
+      pool.push({ w, ipa: inf[0], mean: inf[1], first: inf[1].split(',')[0].trim(), pos: inf[2][0] });
+    }
+    dict._quizPool = pool;
+    return pool;
+  }
+  function vocabQ(dict, rng = Math.random) {
+    const pool = vocabPool(dict);
+    const x = pick(pool, rng);
+    const same = pool.filter(y => y.pos === x.pos && y.w !== x.w && y.first !== x.first);
+    const others = [];
+    while (others.length < 3) {
+      const y = pick(same.length > 20 ? same : pool, rng);
+      if (y.w !== x.w && y.first !== x.first && !others.some(o => o.first === y.first || o.w === y.w)) others.push(y);
+    }
+    if (rng() < 0.5) {
+      return build('vocab', `Từ "${x.w}" ${x.ipa ? '(/' + x.ipa.replace(/^\/+|\/+$/g, '') + '/) ' : ''}nghĩa là gì?`,
+        x.mean, others.map(o => o.mean), `${x.w}: ${x.mean}`, rng);
+    }
+    return build('vocab', `Từ tiếng Anh nào có nghĩa là "${x.first}"?`, x.w, others.map(o => o.w), `${x.w}: ${x.mean}`, rng);
+  }
+
+  /* ---------- Ngân hàng ---------- */
+  const Quiz = {
+    CATS, catName, bank: null,
+    async load(loadDict) {
+      if (!this.bank) this.bank = await fetch(QUIZ_URL).then(r => { if (!r.ok) throw new Error('quiz'); return r.json(); });
+      if (!this.en) { try { this.en = await loadDict('en'); } catch { /* không có từ vựng thì bỏ qua */ } }
+      return this;
+    },
+    // tạo n câu hỏi cho chủ đề cat; recent: danh sách câu vừa gặp để tránh lặp
+    make(cat, n = 10, recent = [], rng = Math.random) {
+      const recentSet = new Set(recent);
+      const fresh = list => { const f = list.filter(r => !recentSet.has(r[1])); return f.length >= n ? f : list; };
+      const fromBank = list => shuffle(fresh(list), rng);
+      const toQ = r => build(r[0], r[1], r[2], [r[3], r[4], r[5]], r[6], rng);
+      const gen = c => c === 'math' ? mathQ(rng) : (this.en ? vocabQ(this.en, rng) : mathQ(rng));
+      let out = [];
+      if (cat === 'math' || cat === 'vocab') { for (let i = 0; i < n; i++) out.push(gen(cat)); }
+      else if (cat === 'mix') {
+        const nGen = Math.min(6, Math.round(n * 0.24));
+        out = fromBank(this.bank).slice(0, n - nGen).map(toQ);
+        for (let i = 0; i < nGen; i++) out.push(gen(i % 2 ? 'math' : 'vocab'));
+        out = shuffle(out, rng);
+      } else out = fromBank(this.bank.filter(r => r[0] === cat)).slice(0, n).map(toQ);
+      return out;
+    },
+    // điểm: đúng được 100 + thưởng tốc độ (tối đa 100)
+    points(correct, leftMs, totalMs) { return correct ? 100 + Math.round(100 * Math.max(0, leftMs) / totalMs) : 0; },
+  };
+  const QUIZ_URL = (window.QUIZ_DATA_URL || 'quiz.json');
+  window.Quiz = Quiz;
+})();
+
+;
+/* ===== pitch3d.js ===== */
+/* Tieu Cuu · Sân bóng 3D cho Đố vui (đá phạt đền)
+ * Tự dựng bằng Three.js: sân, khung thành có lưới, khán đài, cầu thủ và thủ môn có khớp tay chân.
+ * Toàn bộ chuyển động được tính theo thời gian (không dùng ảnh), có pha trộn giữa các tư thế để mượt.
+ *
+ * API:
+ *   Pitch3D.mount(el)             -> Promise<boolean>  (false nếu máy không hỗ trợ WebGL)
+ *   Pitch3D.reset(name)           cầu thủ về vị trí chờ sút, tên in trên lưng áo
+ *   Pitch3D.shoot(result, dir, name, cb)   result: 'goal'|'save'|'miss'; dir: 'left'|'right'
+ *        cb.onContact()  lúc chân chạm bóng,  cb.onArrive()  lúc bóng tới khung thành
+ */
+(function () {
+  'use strict';
+  const SRC = (document.currentScript && document.currentScript.src) || '';
+  const THREE_URL = SRC ? SRC.replace(/[^/]*$/, '') + 'three.min.js' : 'three.min.js';
+
+  let T = null;                 // THREE
+  let loading = null;
+  function loadThree() {
+    if (window.THREE) return Promise.resolve(window.THREE);
+    if (loading) return loading;
+    loading = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = THREE_URL; s.async = true;
+      s.onload = () => window.THREE ? res(window.THREE) : rej(new Error('no THREE'));
+      s.onerror = () => { loading = null; rej(new Error('load fail')); };
+      document.head.appendChild(s);
+    });
+    return loading;
+  }
+
+  /* ---------- tiện ích toán ---------- */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const sm = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };          // smoothstep
+  const easeOut = t => { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); };
+  const easeIn = t => { t = clamp(t, 0, 1); return t * t; };
+  const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);                       // tiến độ trong đoạn [a,b]
+
+  /* ---------- kích thước (mét) ---------- */
+  const GOAL_Z = -11, GOAL_W = 7.32, GOAL_H = 2.44, NET_D = 1.9;
+  const BALL_R = 0.11;
+  const THIGH = 0.44, SHIN = 0.42, FOOT_H = 0.07;
+  const hipH = (h, k) => THIGH * Math.cos(h) + SHIN * Math.cos(h + k) + FOOT_H;  // độ cao hông khi chân chạm đất
+
+  /* ---------- thời điểm trong cú sút (giây) ---------- */
+  const T_RUN = 0.9, T_WIND = 1.08, T_HIT = 1.24, T_FLY = 0.46;
+  const T_ARRIVE = T_HIT + T_FLY;
+
+  /* ---------- vẽ texture bằng canvas ---------- */
+  function canvasTex(w, h, draw, opts = {}) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); draw(g, w, h);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    if (opts.repeat) { tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(opts.repeat[0], opts.repeat[1]); }
+    tex.anisotropy = opts.aniso || 4;
+    tex._canvas = c; tex._draw = draw;
+    return tex;
+  }
+
+  function fontFamily() {
+    try { return getComputedStyle(document.body).fontFamily || 'sans-serif'; } catch { return 'sans-serif'; }
+  }
+
+  function jerseyDraw(o) {
+    // u = 0.5 là phía có in tên/số (lưng cầu thủ, ngực thủ môn)
+    return (g, w, h) => {
+      const F = fontFamily();
+      g.fillStyle = o.color; g.fillRect(0, 0, w, h);
+      // sọc vai và viền
+      g.fillStyle = o.trim; g.fillRect(0, 0, w, h * 0.07); g.fillRect(0, h * 0.93, w, h * 0.07);
+      if (o.stripes) { g.globalAlpha = .12; g.fillStyle = '#fff'; for (let x = 0; x < w; x += w / 16) g.fillRect(x, 0, w / 32, h); g.globalAlpha = 1; }
+      const cx = w / 2;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      if (o.name) {
+        const name = o.name.toUpperCase();
+        let size = h * 0.2;
+        g.font = `900 ${size}px ${F}`;
+        const maxW = w * 0.34;
+        const tw = g.measureText(name).width;
+        g.save(); g.translate(cx, h * 0.25);
+        if (tw > maxW) g.scale(maxW / tw, 1);
+        g.lineWidth = size * 0.16; g.strokeStyle = o.outline; g.strokeText(name, 0, 0);
+        g.fillStyle = o.ink; g.fillText(name, 0, 0);
+        g.restore();
+      }
+      const ns = h * (o.name ? 0.5 : 0.56);
+      g.font = `900 ${ns}px ${F}`;
+      g.lineWidth = ns * 0.09; g.strokeStyle = o.outline;
+      g.strokeText(String(o.number), cx, h * (o.name ? 0.62 : 0.52));
+      g.fillStyle = o.ink; g.fillText(String(o.number), cx, h * (o.name ? 0.62 : 0.52));
+      // số nhỏ phía đối diện
+      g.font = `900 ${h * 0.16}px ${F}`;
+      g.fillText(String(o.number), w * 0.04, h * 0.3); g.fillText(String(o.number), w * 0.96, h * 0.3);
+    };
+  }
+
+  /* ---------- nhân vật có khớp ---------- */
+  function makeRig(o) {
+    const std = (color, extra = {}) => new T.MeshStandardMaterial({ color, roughness: .62, metalness: 0, ...extra });
+    const M = {
+      skin: std(o.skin), hair: std(o.hair, { roughness: .9 }), shorts: std(o.shorts), socks: std(o.socks),
+      boot: std(o.boot, { roughness: .4 }), glove: std(o.glove || o.skin, { roughness: .55 }), sleeve: std(o.shirt),
+    };
+    const jerseyOpts = { color: o.shirt, trim: o.trim, ink: o.ink, outline: o.outline, number: o.number, name: o.name || '', stripes: o.stripes };
+    const jTex = canvasTex(512, 256, jerseyDraw(jerseyOpts));
+    M.shirt = std(0xffffff, { map: jTex });
+
+    const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = false; return m; };
+    const G = () => new T.Group();
+    const cap = (r, len) => new T.CapsuleGeometry(r, len, 6, 12);
+
+    const root = G();                         // gốc đặt ở hông (xương chậu)
+    const pelvis = G(); root.add(pelvis);
+    // quần
+    const shorts = mesh(new T.CylinderGeometry(0.175, 0.2, 0.24, 20), M.shorts, 0, -0.05, 0); shorts.scale.z = .78; pelvis.add(shorts);
+    // thân
+    const spine = G(); spine.position.y = 0.05; pelvis.add(spine);
+    const torsoGeo = new T.CylinderGeometry(0.215, 0.175, 0.52, 28, 1, false);
+    const torso = mesh(torsoGeo, M.shirt, 0, 0.25, 0); torso.scale.z = .7;
+    if (o.textFront) torso.rotation.y = Math.PI;
+    spine.add(torso);
+    const shoulderCap = mesh(new T.SphereGeometry(0.215, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.sleeve, 0, 0.5, 0); shoulderCap.scale.set(1, .35, .7); spine.add(shoulderCap);
+    // cổ + đầu
+    const neck = G(); neck.position.y = 0.55; spine.add(neck);
+    neck.add(mesh(new T.CylinderGeometry(0.05, 0.055, 0.1, 12), M.skin, 0, 0.03, 0));
+    const head = G(); head.position.y = 0.17; neck.add(head);
+    const skull = mesh(new T.SphereGeometry(0.12, 24, 18), M.skin); skull.scale.set(1, 1.08, 1.02); head.add(skull);
+    const hair = mesh(new T.SphereGeometry(0.127, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), M.hair, 0, 0.012, -0.008); hair.scale.set(1, 1.08, 1.04); hair.rotation.x = -0.25; head.add(hair);
+    head.add(mesh(new T.SphereGeometry(0.025, 10, 8), M.skin, 0.118, -0.005, 0));   // tai
+    head.add(mesh(new T.SphereGeometry(0.025, 10, 8), M.skin, -0.118, -0.005, 0));
+    const eyeM = std(0x1d1d24, { roughness: .3 });
+    head.add(mesh(new T.SphereGeometry(0.016, 8, 6), eyeM, 0.042, 0.02, 0.112));
+    head.add(mesh(new T.SphereGeometry(0.016, 8, 6), eyeM, -0.042, 0.02, 0.112));
+    head.add(mesh(new T.SphereGeometry(0.02, 8, 6), M.skin, 0, -0.012, 0.125));        // mũi
+
+    function arm(side) {
+      const sh = G(); sh.position.set(side * 0.245, 0.45, 0); spine.add(sh);
+      sh.add(mesh(new T.SphereGeometry(0.075, 14, 10), M.sleeve, 0, -0.02, 0));
+      sh.add(mesh(new T.CylinderGeometry(0.07, 0.062, 0.15, 14), M.sleeve, 0, -0.08, 0));
+      sh.add(mesh(cap(0.052, 0.16), M.skin, 0, -0.17, 0));
+      const el = G(); el.position.y = -0.29; sh.add(el);
+      el.add(mesh(cap(0.046, 0.17), M.skin, 0, -0.11, 0));
+      const hand = mesh(o.keeper ? new T.SphereGeometry(0.078, 14, 10) : new T.SphereGeometry(0.05, 12, 8), o.keeper ? M.glove : M.skin, 0, -0.27, 0);
+      if (o.keeper) hand.scale.set(1, 1.15, 0.7);
+      el.add(hand);
+      return { sh, el, hand };
+    }
+    function leg(side) {
+      const hp = G(); hp.position.set(side * 0.1, -0.06, 0); pelvis.add(hp);
+      hp.add(mesh(cap(0.078, 0.26), M.skin, 0, -0.21, 0));
+      hp.add(mesh(new T.CylinderGeometry(0.095, 0.09, 0.16, 14), M.shorts, 0, -0.06, 0));
+      const kn = G(); kn.position.y = -THIGH; hp.add(kn);
+      kn.add(mesh(cap(0.062, 0.28), M.socks, 0, -0.2, 0));
+      const ft = G(); ft.position.y = -SHIN; kn.add(ft);
+      const boot = mesh(new T.BoxGeometry(0.1, 0.075, 0.25), M.boot, 0, -0.03, 0.055); ft.add(boot);
+      return { hp, kn, ft };
+    }
+    const L = arm(1), R = arm(-1), LL = leg(1), RL = leg(-1);
+
+    const rig = {
+      root, pelvis, spine, neck, head, L, R, LL, RL, jTex, jerseyOpts,
+      pose: null, from: null, blendT: 1, blendDur: .2,
+      setName(name) {
+        if (this.jerseyOpts.name === name) return;
+        this.jerseyOpts.name = name || '';
+        const c = this.jTex._canvas, g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        jerseyDraw(this.jerseyOpts)(g, c.width, c.height);
+        this.jTex.needsUpdate = true;
+      },
+      // bắt đầu pha trộn từ tư thế hiện tại sang tư thế mới
+      blend(dur = .22) { this.from = this.pose ? { ...this.pose } : null; this.blendT = 0; this.blendDur = dur; },
+      apply(p, dt) {
+        let q = p;
+        if (this.from && this.blendT < 1) {
+          this.blendT = Math.min(1, this.blendT + dt / this.blendDur);
+          const k = sm(this.blendT); q = {};
+          for (const key in p) q[key] = lerp(this.from[key] != null ? this.from[key] : p[key], p[key], k);
+        }
+        this.pose = q;
+        const v = k => q[k] || 0;
+        root.position.set(v('px'), v('py'), v('pz'));
+        root.rotation.set(v('rx'), v('ry'), v('rz'), 'YXZ');
+        spine.rotation.set(v('sx'), v('sy'), v('sz'));
+        neck.rotation.set(v('nx'), v('ny'), 0);
+        L.sh.rotation.set(v('lsx'), v('lsy'), v('lsz')); L.el.rotation.x = v('lex');
+        R.sh.rotation.set(v('rsx'), v('rsy'), v('rsz')); R.el.rotation.x = v('rex');
+        LL.hp.rotation.set(v('lhx'), 0, v('lhz')); LL.kn.rotation.x = v('lkx'); LL.ft.rotation.x = v('lfx');
+        RL.hp.rotation.set(v('rhx'), 0, v('rhz')); RL.kn.rotation.x = v('rkx'); RL.ft.rotation.x = v('rfx');
+      },
+    };
+    return rig;
+  }
+
+  /* ---------- các tư thế ---------- */
+  // Quy ước (nhân vật nhìn về +z cục bộ): đùi/vai x âm = đưa ra trước; gối x dương = gập ra sau;
+  // khuỷu x âm = gập ra trước; thân sx dương = cúi tới trước; tay trái (L) giang ngang = lsz dương.
+  const BASE = () => ({ px: 0, py: 0.95, pz: 0, rx: 0, ry: 0, rz: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0,
+    lsx: 0, lsy: 0, lsz: 0.12, lex: -0.15, rsx: 0, rsy: 0, rsz: -0.12, rex: -0.15,
+    lhx: 0, lhz: 0, lkx: 0, lfx: 0, rhx: 0, rhz: 0, rkx: 0, rfx: 0 });
+
+  const CAM = { x: 1.0, y: 3.1, ly: 0.85, lz: -5 };
+  const START = { x: -1.25, z: 2.05 };          // chỗ cầu thủ đứng chờ (sau, chếch trái quả bóng)
+  const PLANT = { x: -0.16, z: 0.4 };           // chỗ đặt chân trụ lúc sút
+
+  function strikerIdle(t) {
+    const p = BASE(), b = Math.sin(t * 2.4);
+    p.px = START.x; p.pz = START.z; p.ry = Math.PI - 0.35;
+    p.lhx = -0.08 + b * 0.04; p.lkx = 0.2; p.rhx = 0.12; p.rkx = 0.22 - b * 0.04; p.lfx = -0.1; p.rfx = -0.12;
+    p.sx = 0.08 + b * 0.02; p.nx = -0.05;
+    p.lsz = 0.2 + b * 0.03; p.rsz = -0.2 - b * 0.03; p.lex = -0.35; p.rex = -0.35;
+    p.py = hipH(0.12, 0.22) + b * 0.008;
+    return p;
+  }
+
+  function strikerShot(t, res, aimX) {
+    const p = BASE();
+    const faceRun = Math.atan2(PLANT.x - START.x, PLANT.z - START.z) + Math.PI * 0 ;    // hướng chạy (nhìn về -z)
+    // chạy đà: tăng tốc rồi giữ nhịp
+    if (t < T_RUN) {
+      const u = t / T_RUN, d = u * u * (1.6 - 0.6 * u);       // quãng đường
+      p.px = lerp(START.x, PLANT.x, d); p.pz = lerp(START.z, PLANT.z, d);
+      p.ry = faceRun;
+      const ph = t * Math.PI * 2 * 1.75, s = Math.sin(ph), c = Math.cos(ph), amp = 0.35 + 0.55 * sm(u * 3);
+      p.lhx = -s * 0.85 * amp; p.rhx = s * 0.85 * amp;
+      p.lkx = (0.25 + Math.max(0, -c) * 1.35) * amp + 0.1; p.rkx = (0.25 + Math.max(0, c) * 1.35) * amp + 0.1;
+      p.lfx = 0.2 * s; p.rfx = -0.2 * s;
+      p.lsx = s * 0.85 * amp; p.rsx = -s * 0.85 * amp; p.lex = -1.35; p.rex = -1.35; p.lsz = 0.15; p.rsz = -0.15;
+      p.sx = 0.22; p.sy = -s * 0.12;
+      p.py = 0.9 + Math.abs(c) * 0.07 * amp;
+      return p;
+    }
+    // sút
+    const faceShot = Math.PI - Math.atan2(aimX, 11) * 0.6;
+    const k = t - T_RUN;
+    p.ry = lerp(faceRun, faceShot, sm(k / 0.2));
+    const wind = seg(t, T_RUN, T_WIND), swing = seg(t, T_WIND, T_HIT), follow = seg(t, T_HIT, T_HIT + 0.24), land = seg(t, T_HIT + 0.3, T_HIT + 0.75);
+    // vị trí: bước chân trụ tới sát bóng rồi đà người theo hướng sút
+    p.px = PLANT.x + follow * 0.1 + land * 0.05; p.pz = PLANT.z - easeOut(follow) * 0.2 - land * 0.25;
+    // chân trụ (trái)
+    p.lhx = lerp(-0.35, -0.12, wind) + follow * 0.15; p.lkx = lerp(0.5, 0.35, wind) + follow * 0.1; p.lfx = -0.1;
+    // chân sút (phải): kéo ra sau, vung mạnh, dứt điểm
+    let rh, rk;
+    if (t < T_WIND) { rh = lerp(0.3, 1.05, easeOut(wind)); rk = lerp(0.6, 1.75, easeOut(wind)); }
+    else if (t < T_HIT) { rh = lerp(1.05, -0.55, easeIn(swing)); rk = lerp(1.75, 0.25, easeIn(swing)); }
+    else { rh = lerp(-0.55, -1.45, easeOut(follow)); rk = lerp(0.25, 0.08, follow); }
+    rh = lerp(rh, 0.05, sm(land)); rk = lerp(rk, 0.15, sm(land));
+    p.rhx = rh; p.rkx = rk; p.rfx = lerp(0.35, 0.6, swing) * (1 - land);
+    p.rhz = -0.12 * (1 - land);
+    // thân và tay giữ thăng bằng
+    p.sx = lerp(0.18, -0.28, follow) + land * 0.3; p.sy = 0.25 * swing * (1 - land); p.sz = 0.12 * wind * (1 - land);
+    p.lsz = lerp(0.3, 1.25, wind) * (1 - land) + 0.15; p.lsx = -0.3 * wind * (1 - land); p.lex = -0.5;
+    p.rsz = -lerp(0.2, 0.55, wind) * (1 - land) - 0.15; p.rsx = lerp(-0.2, 0.7, follow) * (1 - land); p.rex = -0.6;
+    p.py = lerp(hipH(-0.3, 0.45), 0.98, follow) * (1 - land) + hipH(0, 0.15) * land - 0.03 * Math.sin(Math.PI * wind);
+    // sau khi sút
+    const after = t - (T_ARRIVE + 0.2);
+    if (after > 0) {
+      if (res === 'goal') {
+        // chạy ăn mừng về phía khán đài, giang tay, nhảy
+        const r = seg(after, 0, 1.0), ph = after * Math.PI * 2 * 1.8, s = Math.sin(ph), c = Math.cos(ph);
+        const dirX = aimX >= 0 ? 1 : -1;
+        p.px += dirX * easeOut(r) * 1.6; p.pz -= easeOut(r) * 1.4;
+        p.ry = lerp(p.ry, Math.PI - dirX * 0.5, sm(r));
+        const runA = (1 - sm(seg(after, 0.9, 1.3)));
+        p.lhx = -s * 0.8 * runA; p.rhx = s * 0.8 * runA; p.lkx = 0.3 + Math.max(0, -c) * 1.2 * runA; p.rkx = 0.3 + Math.max(0, c) * 1.2 * runA;
+        const jump = Math.max(0, Math.sin(seg(after, 1.1, 3.2) * Math.PI * 4)) * sm(seg(after, 1.0, 1.3));
+        p.py = 0.92 + Math.abs(c) * 0.06 * runA + jump * 0.35;
+        p.lkx += jump * 0.6; p.rkx += jump * 0.6;
+        p.lsz = lerp(1.3, 2.75, sm(seg(after, 0.8, 1.2))); p.rsz = -p.lsz; p.lsx = 0; p.rsx = 0; p.lex = -0.2; p.rex = -0.2;
+        p.sx = lerp(0.2, -0.15, sm(seg(after, 0.8, 1.2))); p.sy = 0; p.sz = 0; p.nx = -0.35 * sm(seg(after, 0.9, 1.3));
+        p.rhz = 0; p.rfx = 0;
+      } else {
+        // khuỵu xuống, chống tay lên gối, cúi đầu tiếc nuối
+        const r = sm(seg(after, 0, 0.55)), breath = Math.sin(after * 3) * 0.03;
+        p.lhx = lerp(p.lhx, -0.55, r); p.rhx = lerp(p.rhx, -0.5, r); p.lkx = lerp(p.lkx, 0.95, r); p.rkx = lerp(p.rkx, 0.9, r);
+        p.lfx = lerp(p.lfx, -0.4, r); p.rfx = lerp(p.rfx, -0.4, r); p.rhz = 0;
+        p.sx = lerp(p.sx, 0.75 + breath, r); p.sy = 0; p.sz = 0; p.nx = lerp(0, 0.45, r);
+        p.lsx = lerp(p.lsx, -0.75, r); p.rsx = lerp(p.rsx, -0.75, r); p.lsz = lerp(p.lsz, 0.12, r); p.rsz = lerp(p.rsz, -0.12, r);
+        p.lex = lerp(p.lex, -0.15, r); p.rex = lerp(p.rex, -0.15, r);
+        p.py = lerp(p.py, hipH(-0.55, 0.95), r);
+      }
+    }
+    return p;
+  }
+
+  function keeperIdle(t, ready) {
+    const p = BASE();
+    const sway = Math.sin(t * 1.35) * 0.38, step = Math.abs(Math.cos(t * 1.35));
+    p.px = sway * (1 - ready * 0.85); p.pz = GOAL_Z + 0.35; p.ry = 0;
+    const hb = lerp(-0.25, -0.5, ready), kb = lerp(0.45, 0.95, ready);
+    p.lhx = hb + step * 0.05; p.rhx = hb; p.lkx = kb; p.rkx = kb + step * 0.06; p.lhz = 0.18; p.rhz = -0.18;
+    p.lfx = -(hb + kb) * 0.6; p.rfx = -(hb + kb) * 0.6;
+    p.sx = lerp(0.25, 0.42, ready); p.nx = -lerp(0.2, 0.35, ready);
+    p.lsx = lerp(-0.3, -0.6, ready); p.rsx = p.lsx; p.lsz = lerp(0.55, 0.75, ready); p.rsz = -p.lsz; p.lex = -0.7; p.rex = -0.7;
+    p.py = hipH(hb, kb) - 0.02 + Math.sin(t * 5) * 0.006 * ready - step * 0.01;
+    return p;
+  }
+
+  // d = +1 bay sang +x (bên phải màn hình), -1 sang trái
+  function keeperDive(t, d, res, off = 0) {
+    const p = keeperIdle(t + off, 1);
+    const start = T_HIT - 0.04, dur = 0.5;
+    const u = seg(t, start, start + dur);
+    if (t < start) return p;
+    const e = easeOut(u);
+    const reach = res === 'save' ? 2.35 : 2.6;
+    p.px = lerp(p.px, d * reach, e);
+    // nhún lấy đà rồi bay theo đường vòng cung, sau đó rơi xuống đất
+    const air = Math.sin(Math.PI * Math.min(1, u * 1.05));
+    const fall = seg(t, start + dur, start + dur + 0.22);
+    const lieY = 0.26;
+    p.py = lerp(lerp(0.85, 1.05, e) + air * 0.42, lieY, easeIn(fall));
+    p.rz = -d * lerp(0, 1.38, e) - d * 0.12 * fall;       // nghiêng thân theo hướng bay
+    p.ry = d * 0.15 * e;
+    p.sx = lerp(0.42, 0.05, e); p.nx = lerp(-0.35, 0, e); p.sz = 0;
+    // hai tay vươn qua đầu về phía bay
+    p.lsz = lerp(0.75, 2.85, e); p.rsz = lerp(-0.75, -2.85, e); p.lsx = lerp(-0.6, -0.15, e); p.rsx = p.lsx; p.lex = lerp(-0.7, -0.05, e); p.rex = p.lex;
+    // chân: chân bật thẳng, chân kia co
+    const lead = d > 0 ? 'l' : 'r', trail = d > 0 ? 'r' : 'l';
+    p[lead + 'hx'] = lerp(-0.5, -0.1, e); p[lead + 'kx'] = lerp(0.95, 0.15, e); p[lead + 'hz'] = d * 0.25 * e;
+    p[trail + 'hx'] = lerp(-0.5, -0.75, e); p[trail + 'kx'] = lerp(0.95, 1.2, e);
+    // sau khi nằm: thủ môn bắt được thì ôm bóng đứng dậy, để thủng lưới thì đấm đất
+    const after = t - (start + dur + 0.22);
+    if (after > 0) {
+      if (res === 'save') {
+        const up = sm(seg(after, 0.55, 1.35));
+        p.py = lerp(lieY, hipH(0, 0.12), up); p.rz = lerp(p.rz, 0, up); p.ry = lerp(p.ry, 0, up); p.px = lerp(p.px, d * 2.3, up);
+        p.lsz = lerp(p.lsz, 0.35, up); p.rsz = lerp(p.rsz, -0.35, up); p.lsx = lerp(p.lsx, -1.15, up); p.rsx = p.lsx; p.lex = lerp(p.lex, -1.35, up); p.rex = p.lex;
+        p.lhx = lerp(p.lhx, 0, up); p.rhx = lerp(p.rhx, 0, up); p.lkx = lerp(p.lkx, 0.12, up); p.rkx = lerp(p.rkx, 0.12, up); p.lhz = lerp(p.lhz, 0, up); p.rhz = lerp(p.rhz, 0, up);
+        p.sx = lerp(p.sx, 0.15, up);
+        // giơ bóng lên ăn mừng
+        const cheer = sm(seg(after, 1.4, 1.8));
+        p.lsx = lerp(p.lsx, -2.9, cheer); p.rsx = lerp(p.rsx, -2.9, cheer); p.lex = lerp(p.lex, -0.2, cheer); p.rex = p.lex;
+        p.lsz = lerp(p.lsz, 0.2, cheer); p.rsz = -p.lsz;
+      } else {
+        const sit = sm(seg(after, 0.5, 1.1));
+        p.rz = lerp(p.rz, -d * 0.9, sit); p.py = lerp(lieY, 0.38, sit);
+        const bang = Math.max(0, Math.sin(seg(after, 1.0, 1.8) * Math.PI * 3));
+        p.lsz = lerp(p.lsz, 1.2, sit); p.rsz = lerp(p.rsz, -1.2, sit); p.lsx = lerp(p.lsx, -0.6 - bang * 0.5, sit); p.rsx = p.lsx;
+        p.lex = lerp(p.lex, -1.0, sit); p.rex = p.lex; p.nx = 0.3 * sit;
+      }
+    }
+    return p;
+  }
+
+  /* ---------- cảnh ---------- */
+  const S = {
+    ok: false, el: null, renderer: null, scene: null, cam: null, clock: null,
+    striker: null, keeper: null, ball: null, net: null, netBase: null, confetti: null,
+    mode: 'idle', t: 0, res: null, dir: 1, aimX: 0, target: null, cb: null, fired: {}, catchPt: null,
+    camZ: 11.5, visible: true, raf: 0,
+  };
+
+  function buildPitch(scene) {
+    // mặt cỏ có sọc cắt và vạch vôi
+    const PX = 40, X0 = -26, X1 = 26, Z0 = -24, Z1 = 16;
+    const W = (X1 - X0) * PX / 2, H = (Z1 - Z0) * PX / 2;      // 20 px/m để nhẹ
+    const ppm = PX / 2;
+    const grass = canvasTex(W, H, (g) => {
+      for (let z = Z0, i = 0; z < Z1; z += 2.5, i++) {
+        g.fillStyle = i % 2 ? '#3f9e4f' : '#47ab58';
+        g.fillRect(0, (z - Z0) * ppm, W, 2.5 * ppm + 1);
+      }
+      // nhiễu cỏ
+      const img = g.getImageData(0, 0, W, H), d = img.data;
+      for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n * .6; }
+      g.putImageData(img, 0, 0);
+      g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 0.12 * ppm; g.lineCap = 'round';
+      const X = x => (x - X0) * ppm, Z = z => (z - Z0) * ppm;
+      const rect = (x0, z0, x1, z1) => { g.strokeRect(X(x0), Z(z0), X(x1) - X(x0), Z(z1) - Z(z0)); };
+      g.beginPath(); g.moveTo(X(X0), Z(GOAL_Z)); g.lineTo(X(X1), Z(GOAL_Z)); g.stroke();       // đường biên ngang
+      rect(-20.16, GOAL_Z, 20.16, GOAL_Z + 16.5);                                              // vòng cấm
+      rect(-9.16, GOAL_Z, 9.16, GOAL_Z + 5.5);                                                 // khu 5m50
+      g.beginPath(); g.arc(X(0), Z(0), 9.15 * ppm, Math.acos(5.5 / 9.15), Math.PI - Math.acos(5.5 / 9.15)); g.stroke();   // vòng cung
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(X(0), Z(0), 0.16 * ppm, 0, Math.PI * 2); g.fill();                    // chấm phạt đền
+    }, { aniso: 8 });
+    const ground = new T.Mesh(new T.PlaneGeometry(X1 - X0, Z1 - Z0), new T.MeshStandardMaterial({ map: grass, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2); ground.receiveShadow = true;
+    scene.add(ground);
+
+    // khung thành
+    const white = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .35 });
+    const post = (x) => { const m = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, GOAL_H + 0.06, 16), white); m.position.set(x, GOAL_H / 2, GOAL_Z); m.castShadow = true; scene.add(m); };
+    post(-GOAL_W / 2); post(GOAL_W / 2);
+    const bar = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, GOAL_W + 0.12, 16), white); bar.rotation.z = Math.PI / 2; bar.position.set(0, GOAL_H, GOAL_Z); bar.castShadow = true; scene.add(bar);
+    const thin = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: .5 });
+    for (const x of [-GOAL_W / 2, GOAL_W / 2]) {
+      const b = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, NET_D, 8), thin); b.rotation.x = Math.PI / 2; b.position.set(x, GOAL_H * 0.92, GOAL_Z - NET_D / 2); scene.add(b);
+      const v = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, GOAL_H * 0.92, 8), thin); v.position.set(x, GOAL_H * 0.46, GOAL_Z - NET_D); scene.add(v);
+    }
+    // lưới
+    const netTex = canvasTex(32, 32, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,1)'; g.lineWidth = 3;
+      g.strokeRect(0, 0, w, h);
+    }, { repeat: [1, 1], aniso: 8 });
+    const netMat = new T.MeshStandardMaterial({ map: netTex, transparent: true, alphaTest: 0.25, side: T.DoubleSide, roughness: 1, depthWrite: false, opacity: .9 });
+    const CELL = 0.14;
+    const mkNet = (w, h, segX, segY) => {
+      const geo = new T.PlaneGeometry(w, h, segX, segY);
+      const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / CELL, uv.getY(i) * h / CELL);
+      return new T.Mesh(geo, netMat);
+    };
+    const back = mkNet(GOAL_W, GOAL_H * 0.92, 30, 12); back.position.set(0, GOAL_H * 0.46, GOAL_Z - NET_D); scene.add(back);
+    const roof = mkNet(GOAL_W, NET_D, 8, 4); roof.rotation.x = -Math.PI / 2 + 0.05; roof.position.set(0, GOAL_H * 0.96, GOAL_Z - NET_D / 2); scene.add(roof);
+    for (const x of [-GOAL_W / 2, GOAL_W / 2]) { const sd = mkNet(NET_D, GOAL_H * 0.95, 4, 6); sd.rotation.y = Math.PI / 2; sd.position.set(x, GOAL_H * 0.475, GOAL_Z - NET_D / 2); scene.add(sd); }
+    S.net = back; S.netBase = Float32Array.from(back.geometry.attributes.position.array);
+
+    // bảng quảng cáo + khán đài + bầu trời
+    const F = fontFamily();
+    const boards = canvasTex(2048, 64, (g, w, h) => {
+      const words = ['TIEU CUU', 'ĐỐ VUI ⚽', 'NÍ ƠI SÚT ĐI', 'TIEU CUU', 'FEN VÀO!', 'CHƠI CÙNG BẠN BÈ'];
+      const bw = w / 6;
+      words.forEach((t, i) => {
+        g.fillStyle = i % 2 ? '#ff4f9a' : '#ff7eb6'; g.fillRect(i * bw, 0, bw, h);
+        g.fillStyle = '#fff'; g.font = `900 ${h * 0.55}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(t, i * bw + bw / 2, h / 2 + 2);
+      });
+    }, { aniso: 8 });
+    const bm = new T.Mesh(new T.PlaneGeometry(48, 0.9), new T.MeshBasicMaterial({ map: boards }));
+    bm.position.set(0, 0.45, GOAL_Z - 3.6); scene.add(bm);
+
+    const stands = canvasTex(1024, 256, (g, w, h) => {
+      const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#4a3a6e'); grd.addColorStop(1, '#2c2545');
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+      const cols = ['#ff4f9a', '#ffd166', '#ffffff', '#7bdff2', '#b8f2a1', '#f9a8d4', '#c4b5fd', '#ff8fab'];
+      for (let row = 0; row < 22; row++) {
+        const y = 8 + row * 11;
+        g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y + 7, w, 2);
+        for (let x = (row % 2) * 4; x < w; x += 8) {
+          if (Math.random() < .12) continue;
+          g.fillStyle = cols[(Math.random() * cols.length) | 0];
+          g.globalAlpha = .55 + Math.random() * .4;
+          g.beginPath(); g.arc(x, y + Math.random() * 2, 2.6, 0, Math.PI * 2); g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+    }, { aniso: 4 });
+    const st = new T.Mesh(new T.PlaneGeometry(60, 9), new T.MeshBasicMaterial({ map: stands }));
+    st.position.set(0, 4.0, GOAL_Z - 8); st.rotation.x = 0.35; scene.add(st);
+  }
+
+  function makeBall() {
+    const tex = canvasTex(256, 128, (g, w, h) => {
+      g.fillStyle = '#fafafa'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#1f1f2a';
+      const pent = (cx, cy, r) => { g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); g.fill(); };
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) pent((i + (row % 2) * 0.5) * w / 6, (row + 0.5) * h / 3, row === 1 ? 15 : 11);
+      g.fillStyle = '#ff4f9a'; g.fillRect(0, h / 2 - 3, w, 2);
+    });
+    const ball = new T.Mesh(new T.SphereGeometry(BALL_R, 28, 20), new T.MeshStandardMaterial({ map: tex, roughness: .4 }));
+    ball.castShadow = true;
+    return ball;
+  }
+
+  function makeConfetti(scene) {
+    const N = 160, geo = new T.BufferGeometry();
+    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), vel = new Float32Array(N * 3);
+    const pal = [0xff4f9a, 0xffd166, 0x7bdff2, 0xffffff, 0xb8f2a1, 0xc4b5fd].map(c => new T.Color(c));
+    for (let i = 0; i < N; i++) { const c = pal[i % pal.length]; col.set([c.r, c.g, c.b], i * 3); }
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    const pts = new T.Points(geo, new T.PointsMaterial({ size: 0.09, vertexColors: true, transparent: true, opacity: 1, depthWrite: false }));
+    pts.visible = false; pts.userData.vel = vel; pts.userData.life = 0; pts.frustumCulled = false;
+    scene.add(pts);
+    return pts;
+  }
+  function burst(at) {
+    const p = S.confetti, pos = p.geometry.attributes.position.array, vel = p.userData.vel;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] = at.x + (Math.random() - .5) * 2; pos[i + 1] = 2.6 + Math.random() * 0.6; pos[i + 2] = GOAL_Z + 0.5 + Math.random() * 1.5;
+      vel[i] = (Math.random() - .5) * 5; vel[i + 1] = 2 + Math.random() * 4; vel[i + 2] = (Math.random()) * 3;
+    }
+    p.geometry.attributes.position.needsUpdate = true; p.userData.life = 2.6; p.visible = true; p.material.opacity = 1;
+  }
+
+  function init(el) {
+    let renderer;
+    try {
+      renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    } catch { return false; }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.domElement.className = 'pitch3d';
+    el.prepend(renderer.domElement);
+
+    const scene = new T.Scene();
+    scene.background = new T.Color(0x9fd3ff);
+    scene.fog = new T.Fog(0x9fd3ff, 30, 60);
+    const sky = new T.Mesh(new T.PlaneGeometry(200, 60), new T.MeshBasicMaterial({ map: canvasTex(4, 256, (g, w, h) => {
+      const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#ffc4de'); grd.addColorStop(.5, '#ffe3ef'); grd.addColorStop(1, '#bfe6ff');
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    }), fog: false }));
+    sky.position.set(0, 18, GOAL_Z - 30); scene.add(sky);
+
+    scene.add(new T.HemisphereLight(0xffffff, 0x4c8c3c, 1.15));
+    const sun = new T.DirectionalLight(0xfff1dd, 2.1);
+    sun.position.set(6, 12, 8); sun.target.position.set(0, 0, -4);
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 12, bottom: -10, near: 1, far: 40 });
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+    scene.add(sun, sun.target);
+
+    buildPitch(scene);
+
+    S.striker = makeRig({ skin: 0xe8b48a, hair: 0x2b1d14, shirt: '#ff4f9a', trim: '#ffffff', ink: '#ffffff', outline: '#b3185d', shorts: 0xffffff, socks: 0xff4f9a, boot: 0x222233, number: 10, name: '' , stripes: true});
+    S.keeper = makeRig({ skin: 0xd9a27a, hair: 0x1a1410, shirt: '#2ec27e', trim: '#145c3a', ink: '#ffffff', outline: '#145c3a', shorts: 0x1f2937, socks: 0x2ec27e, boot: 0xffffff, glove: 0xffb703, number: 1, keeper: true, textFront: true });
+    scene.add(S.striker.root, S.keeper.root);
+    S.ball = makeBall(); S.ball.position.set(0, BALL_R, 0); scene.add(S.ball);
+    S.confetti = makeConfetti(scene);
+
+    const cam = new T.PerspectiveCamera(30, 2, 0.1, 200);
+    cam.position.set(CAM.x, CAM.y, S.camZ); S.look = new T.Vector3(0, CAM.ly, CAM.lz);
+    Object.assign(S, { el, renderer, scene, cam, clock: new T.Clock(), ok: true });
+
+    const ro = new ResizeObserver(() => resize()); ro.observe(el);
+    resize();
+    S.striker.apply(strikerIdle(0), 1); S.keeper.apply(keeperIdle(0, 0), 1);
+    document.addEventListener('visibilitychange', () => { S.clock.getDelta(); });
+    loop();
+    return true;
+  }
+
+  function resize() {
+    const w = S.el.clientWidth, h = S.el.clientHeight;
+    if (!w || !h) return;
+    S.renderer.setSize(w, h, false);
+    S.cam.aspect = w / h;
+    // chọn góc nhìn sao cho thấy trọn khung thành dù màn hình hẹp hay rộng
+    const dist = S.camZ - GOAL_Z;
+    const byWidth = 2 * Math.atan(11.5 / 2 / dist / S.cam.aspect) * 180 / Math.PI;
+    S.cam.fov = Math.max(17, byWidth);
+    S.cam.updateProjectionMatrix();
+  }
+
+  const tmpV = () => new T.Vector3();
+  function handsMid() {
+    S.keeper.root.updateMatrixWorld(true);
+    const a = S.keeper.L.hand.getWorldPosition(tmpV()), b = S.keeper.R.hand.getWorldPosition(tmpV());
+    return a.add(b).multiplyScalar(0.5);
+  }
+
+  function bulgeNet(at, k) {
+    const pos = S.net.geometry.attributes.position, base = S.netBase;
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[i * 3], y = base[i * 3 + 1];
+      const dx = x - at.x, dy = (y + GOAL_H * 0.46) - at.y;
+      const f = Math.exp(-(dx * dx + dy * dy) / 1.1);
+      pos.setZ(i, base[i * 3 + 2] - f * k);
+    }
+    pos.needsUpdate = true;
+  }
+
+  function update(dt) {
+    S.t += dt;
+    const t = S.t;
+    const st = S.striker, kp = S.keeper, ball = S.ball;
+    if (S.mode === 'idle') {
+      st.apply(strikerIdle(t), dt);
+      kp.apply(keeperIdle(t, 0), dt);
+      ball.position.set(0, BALL_R, 0);
+      ball.rotation.y += dt * 0.2;
+      const k = Math.min(1, dt * 2);
+      S.cam.position.set(lerp(S.cam.position.x, CAM.x, k), lerp(S.cam.position.y, CAM.y, k), lerp(S.cam.position.z, S.camZ, k));
+      S.look.lerp(new T.Vector3(0, CAM.ly, CAM.lz), k);
+    } else {
+      st.apply(strikerShot(t, S.res, S.aimX), dt);
+      const ready = sm(seg(t, 0.2, 0.8));
+      kp.apply(t < T_HIT - 0.04 ? keeperIdle(t + S.kOff, ready) : keeperDive(t, S.kDir, S.res === 'save' ? 'save' : 'goal', S.kOff), dt);
+      // bóng
+      const from = new T.Vector3(0, BALL_R, 0);
+      if (t < T_HIT) ball.position.copy(from);
+      else if (S.res === 'save') {
+        if (!S.catchPt) {
+          // tính trước điểm thủ môn chạm bóng: đặt thủ môn tạm ở thời điểm bắt bóng
+          const saved = kp.pose; kp.from = null;
+          kp.apply(keeperDive(T_ARRIVE, S.kDir, 'save', S.kOff), 0); S.catchPt = handsMid();
+          kp.apply(saved, 0); kp.pose = saved;
+        }
+        const u = seg(t, T_HIT, T_ARRIVE);
+        if (u < 1) {
+          ball.position.lerpVectors(from, S.catchPt, easeOut(u * 0.9 + u * 0.1));
+          ball.position.y += Math.sin(Math.PI * u) * 0.35;
+          ball.rotation.x -= dt * 22;
+        } else {
+          ball.position.copy(handsMid());
+          ball.rotation.x -= dt * 2;
+        }
+      } else if (S.res === 'goal') {
+        const u = seg(t, T_HIT, T_ARRIVE);
+        const tgt = S.target;
+        if (u < 1) {
+          ball.position.lerpVectors(from, tgt, u);
+          ball.position.y += Math.sin(Math.PI * u) * 0.45;
+          ball.position.x += Math.sin(Math.PI * u) * S.curve;      // bóng xoáy cong
+          ball.rotation.x -= dt * 26; ball.rotation.z += dt * 10 * S.dir;
+        } else {
+          // vào lưới, rơi xuống, nảy nhẹ
+          const k = t - T_ARRIVE;
+          const inU = seg(k, 0, 0.16);
+          const deep = new T.Vector3(tgt.x * 0.96, tgt.y * 0.85, GOAL_Z - NET_D + 0.15);
+          if (k < 0.16) ball.position.lerpVectors(tgt, deep, easeOut(inU));
+          else {
+            const f = k - 0.16, g = 9.8;
+            let y = deep.y - 0.5 * g * f * f;
+            if (y < BALL_R) { const tb = Math.sqrt(2 * (deep.y - BALL_R) / g), vb = g * tb * 0.35, f2 = f - tb; y = BALL_R + Math.max(0, vb * f2 - 0.5 * g * f2 * f2); }
+            ball.position.set(deep.x, Math.max(BALL_R, y), deep.z + Math.min(0.5, f * 0.3));
+          }
+          const amp = Math.exp(-k * 3.2) * Math.max(0, Math.sin(Math.min(k * 9, Math.PI / 2 + k * 9))) * 0.55;
+          bulgeNet(tgt, k < 0.16 ? inU * 0.6 : 0.6 * Math.exp(-(k - 0.16) * 3) * Math.cos((k - 0.16) * 10));
+          void amp;
+          ball.rotation.x -= dt * 4;
+        }
+      } else {
+        // trượt xà: bay vọt lên khán đài
+        const u = seg(t, T_HIT, T_ARRIVE + 0.5);
+        ball.position.lerpVectors(from, S.target, easeOut(u));
+        ball.position.y += Math.sin(Math.PI * u) * 0.8;
+        ball.rotation.x -= dt * 30;
+      }
+      // sự kiện
+      if (!S.fired.hit && t >= T_HIT) { S.fired.hit = true; S.cb.onContact && S.cb.onContact(); }
+      if (!S.fired.arrive && t >= T_ARRIVE) {
+        S.fired.arrive = true;
+        if (S.res === 'goal') burst(S.target);
+        S.cb.onArrive && S.cb.onArrive();
+      }
+      // máy quay tiến lên theo bóng
+      const push = sm(seg(t, T_RUN - 0.3, T_ARRIVE));
+      const back = sm(seg(t, T_ARRIVE + 1.2, T_ARRIVE + 3));
+      const cz = lerp(S.camZ, S.camZ - 2.4, push * (1 - back * 0.5));
+      S.cam.position.set(lerp(CAM.x, CAM.x * 0.4 + S.aimX * 0.15, push), lerp(CAM.y, CAM.y - 0.45, push), cz);
+      const lookTo = new T.Vector3(lerp(0, ball.position.x * 0.25, push), lerp(CAM.ly, 1.0, push), lerp(CAM.lz, GOAL_Z + 2, push));
+      S.look.lerp(lookTo, Math.min(1, dt * 4));
+    }
+    S.cam.lookAt(S.look);
+
+    // pháo giấy
+    const cf = S.confetti;
+    if (cf.visible) {
+      cf.userData.life -= dt;
+      const pos = cf.geometry.attributes.position.array, vel = cf.userData.vel;
+      for (let i = 0; i < pos.length; i += 3) {
+        vel[i + 1] -= 6 * dt; vel[i] *= 0.99; vel[i + 2] *= 0.99;
+        pos[i] += vel[i] * dt; pos[i + 1] = Math.max(0.02, pos[i + 1] + vel[i + 1] * dt); pos[i + 2] += vel[i + 2] * dt;
+      }
+      cf.geometry.attributes.position.needsUpdate = true;
+      cf.material.opacity = clamp(cf.userData.life, 0, 1);
+      if (cf.userData.life <= 0) cf.visible = false;
+    }
+  }
+
+  function loop() {
+    const step = () => {
+      S.raf = requestAnimationFrame(step);
+      const dt = Math.min(0.05, S.clock.getDelta());
+      if (!S.el || !S.el.isConnected || S.el.offsetParent === null || document.hidden) return;   // không hiện thì không vẽ
+      if (S.renderer.domElement.width === 0) resize();
+      if (S.manual) return;
+      update(dt);
+      S.renderer.render(S.scene, S.cam);
+    };
+    step();
+  }
+
+  /* ---------- API ---------- */
+  const Pitch3D = {
+    get ok() { return S.ok; },
+    async mount(el) {
+      if (S.ok) { if (S.el !== el) { el.prepend(S.renderer.domElement); S.el = el; resize(); } return true; }
+      try { T = await loadThree(); } catch { return false; }
+      const c = document.createElement('canvas');
+      if (!(c.getContext('webgl2') || c.getContext('webgl'))) return false;
+      try { await (document.fonts && document.fonts.ready); } catch {}
+      return init(el);
+    },
+    reset(name) {
+      if (!S.ok) return;
+      if (S.mode !== 'idle') { S.striker.blend(.45); S.keeper.blend(.45); }
+      S.mode = 'idle'; S.res = null; S.catchPt = null;
+      S.striker.setName(name || '');
+      if (S.net) bulgeNet({ x: 0, y: 0 }, 0);
+    },
+    // trả về số ms tới lúc bóng tới khung thành
+    shoot(result, dir, name, cb = {}) {
+      if (!S.ok) return 0;
+      const d = dir === 'right' ? 1 : -1;
+      S.striker.setName(name || '');
+      S.res = result; S.dir = d; S.cb = cb; S.fired = {}; S.catchPt = null;
+      S.striker.blend(.18); S.keeper.blend(.15);
+      S.kOff = S.t; S.t = 0; S.mode = 'shot';
+      if (result === 'goal') {
+        const h = 0.45 + Math.random() * 1.55;
+        S.target = new T.Vector3(d * (2.55 + Math.random() * 0.75), h, GOAL_Z);
+        S.kDir = -d;                         // thủ môn bay ngược hướng
+        S.curve = -d * (0.2 + Math.random() * 0.3);
+        S.aimX = S.target.x;
+      } else if (result === 'save') {
+        S.kDir = d; S.aimX = d * 2.5; S.target = null;
+      } else {
+        S.target = new T.Vector3(d * (1 + Math.random() * 2), 6.5, GOAL_Z - 7);
+        S.kDir = Math.random() < .5 ? d : -d; S.aimX = d * 1.5;
+      }
+      return Math.round(T_ARRIVE * 1000);
+    },
+  };
+  // dùng cho kiểm thử: chạy tay theo thời gian cố định
+  Pitch3D._manual = on => { S.manual = !!on; };
+  Pitch3D._advance = sec => { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) update(1 / 60); S.renderer.render(S.scene, S.cam); };
+  window.Pitch3D = Pitch3D;
+})();
+
+;
+/* ===== ludo.js ===== */
+/* Tieu Cuu · Cờ cá ngựa (luật Việt Nam, rút gọn cho web)
+ *
+ * Luật:
+ *  - Mỗi người 4 ngựa, 1 xúc xắc. Đổ 1 hoặc 6 mới được xuất ngựa ra ô xuất phát.
+ *  - Đổ 1 hoặc 6, đá được ngựa đối thủ hoặc lên tới đích thì được đổ thêm một lượt.
+ *  - Không được nhảy qua ngựa khác trên đường đi (bị cản). Không được đứng chồng lên ngựa nhà.
+ *  - Đi đúng vào ô có ngựa đối thủ là "đá", ngựa đó về chuồng. Xuất ngựa ra mà ô xuất phát có ngựa đối thủ cũng đá luôn.
+ *  - Đi hết 1 vòng phải dừng ĐÚNG ở chân cầu thang (ô ngay trước đường về đích), dư số thì không đi được.
+ *  - Lên cầu thang: đứng ở bậc k (chân = 0) đổ ra d > k thì lên thẳng bậc d (bậc 6 là đích), không vượt qua ngựa nhà.
+ *    Ví dụ ở chân đổ 3 lên bậc 3; ở bậc 3 phải đổ 4, 5 hoặc 6 mới lên tiếp.
+ *  - Ai đưa đủ số ngựa về đích (4, hoặc 2 nếu chơi nhanh) trước là thắng.
+ *  - Chơi 2 xúc xắc: mỗi viên dùng riêng cho một nước đi (cùng một ngựa hoặc hai ngựa khác nhau).
+ *    Có viên ra 1 hoặc 6 thì được xuất ngựa. Đổ ra đôi (hai viên bằng nhau) thì được đổ thêm.
+ *
+ * Toàn bộ là dữ liệu thường (JSON) để gửi qua mạng. Hàm thuần, không tự random (xúc xắc truyền vào).
+ */
+(function (root) {
+  'use strict';
+  const COLORS = [
+    { id: 'r', name: 'Đỏ', hex: '#ff4d6d', dark: '#c9184a', soft: '#ffd6de' },
+    { id: 'b', name: 'Xanh dương', hex: '#3d8bff', dark: '#1f5fd1', soft: '#d6e6ff' },
+    { id: 'y', name: 'Vàng', hex: '#ffc233', dark: '#d99000', soft: '#fff0c2' },
+    { id: 'g', name: 'Xanh lá', hex: '#2ec27e', dark: '#1a8a57', soft: '#cdf3df' },
+  ];
+  // 52 ô đường đi theo chiều kim đồng hồ trên bàn 15x15 (hàng, cột)
+  const TRACK = [
+    [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+    [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+    [0, 7], [0, 8],
+    [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+    [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+    [7, 14], [8, 14],
+    [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+    [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+    [14, 7], [14, 6],
+    [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+    [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+    [7, 0], [6, 0],
+  ];
+  // Đi NGƯỢC chiều kim đồng hồ (kiểu Việt Nam). Màu 0 chuồng trên trái, 1 trên phải, 2 dưới phải, 3 dưới trái.
+  // Ô xuất phát nằm ở đầu ngoài của nhánh cạnh chuồng; ô ngay phía sau nó là cửa vào đường về đích (cùng nhánh).
+  const START = [10, 23, 36, 49];         // ô xuất phát của từng màu (chỉ số trong TRACK)
+  const ORDER = [0, 3, 2, 1];             // thứ tự lượt theo chiều đi: trên trái → dưới trái → dưới phải → trên phải
+  const HOME = [                           // 5 ô đường về đích của từng màu
+    [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+    [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+    [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
+    [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+  ];
+  const GOAL_CELL = [[6, 7], [7, 8], [8, 7], [7, 6]];
+  const BASE = [                           // 4 chỗ đứng trong chuồng
+    [[1.5, 1.5], [1.5, 3.5], [3.5, 1.5], [3.5, 3.5]],
+    [[1.5, 10.5], [1.5, 12.5], [3.5, 10.5], [3.5, 12.5]],
+    [[10.5, 10.5], [10.5, 12.5], [12.5, 10.5], [12.5, 12.5]],
+    [[10.5, 1.5], [10.5, 3.5], [12.5, 1.5], [12.5, 3.5]],
+  ];
+  // tiến độ: -1 chuồng, 0..51 đường (đi trọn 1 vòng), 52..56 về đích, 57 đích
+  const LAST_TRACK = 51, FIRST_HOME = 52, FINISH = 57;
+
+  const abs = (color, rel) => ((START[color] - rel) % 52 + 52) % 52;
+
+  // toạ độ (hàng, cột) của một con ngựa, để vẽ
+  function cellOf(color, h, prog) {
+    if (prog < 0) return BASE[color][h];
+    if (prog <= LAST_TRACK) return TRACK[abs(color, prog)];
+    if (prog < FINISH) return HOME[color][prog - FIRST_HOME];
+    return GOAL_CELL[color];
+  }
+
+  function newGame({ seats, goal = 4, dice = 1, now = 0 }) {
+    // seats: [{ id, name, avatar, color, isBot }]  (color 0..3, không trùng)
+    const horses = {};
+    for (const s of seats) horses[s.color] = [-1, -1, -1, -1];
+    seats = seats.slice().sort((a, b) => ORDER.indexOf(a.color) - ORDER.indexOf(b.color));
+    return {
+      seats: seats.map(s => ({ ...s, left: false })), horses, goal: goal === 2 ? 2 : 4, nd: dice === 2 ? 2 : 1,
+      turn: 0, phase: 'roll', dice: null, left: [], moves: [], bonus: false, last: null, winner: null, rolls: 0, seq: 0, startedAt: now,
+    };
+  }
+
+  // ai đang ở ô đường đi tuyệt đối `a`
+  function occupantAt(g, a) {
+    for (const c in g.horses) {
+      const hs = g.horses[c];
+      for (let i = 0; i < 4; i++) { const p = hs[i]; if (p >= 0 && p <= LAST_TRACK && abs(+c, p) === a) return { color: +c, h: i, p }; }
+    }
+    return null;
+  }
+
+  function legalMoves(g, color, die) {
+    const hs = g.horses[color], out = [];
+    if (!hs) return out;
+    for (let h = 0; h < 4; h++) {
+      const p = hs[h];
+      if (p >= FINISH) continue;
+      if (p < 0) {
+        if (die !== 1 && die !== 6) continue;
+        const occ = occupantAt(g, START[color]);
+        if (occ && occ.color === color) continue;
+        out.push({ h, from: -1, to: 0, kick: occ || null });
+        continue;
+      }
+      let to;
+      if (p < LAST_TRACK) { to = p + die; if (to > LAST_TRACK) continue; }   // phải dừng đúng chân cầu thang
+      else {
+        const step = p - LAST_TRACK;                // 0 = chân cầu thang, 1..5 bậc, 6 = đích
+        if (die <= step) continue;
+        to = LAST_TRACK + die;
+      }
+      // không được nhảy qua ngựa khác trên đường
+      let blocked = false;
+      for (let k = p + 1; k < to; k++) {
+        if (k <= LAST_TRACK) { if (occupantAt(g, abs(color, k))) { blocked = true; break; } }
+        else if (hs.some((q, i) => i !== h && q === k)) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      let kick = null;
+      if (to <= LAST_TRACK) {
+        const occ = occupantAt(g, abs(color, to));
+        if (occ) { if (occ.color === color) continue; kick = occ; }
+      } else if (to < FINISH && hs.some((q, i) => i !== h && q === to)) continue;
+      out.push({ h, from: p, to, kick });
+    }
+    return out;
+  }
+
+  const doneCount = (g, color) => g.horses[color].filter(p => p >= FINISH).length;
+  const activeSeat = (g, i) => !g.seats[i].left && !g.seats[i].done;
+
+  function nextTurn(g) {
+    const n = g.seats.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (g.turn + k) % n;
+      if (activeSeat(g, i)) { g.turn = i; break; }
+    }
+    g.phase = 'roll'; g.dice = null; g.left = []; g.moves = []; g.rolls = 0; g.bonus = false;
+  }
+  // các nước đi được với những viên xúc xắc còn lại (mỗi nước ghi rõ dùng viên nào)
+  function movesFor(g, color) {
+    const out = [], seen = new Set();
+    for (const d of g.left) {
+      if (seen.has(d)) continue; seen.add(d);
+      for (const m of legalMoves(g, color, d)) out.push({ ...m, die: d });
+    }
+    return out;
+  }
+  // hết lượt: được đổ thêm (ra 6 / ra đôi / vừa đá / vừa về đích) hoặc chuyển người
+  function endTurn(g) {
+    const d = g.dice || [];
+    const again = g.bonus || (g.nd === 1 ? d[0] === 6 || d[0] === 1 : d.length === 2 && d[0] === d[1]);
+    if (again) { g.phase = 'roll'; g.dice = null; g.left = []; g.moves = []; g.bonus = false; }
+    else nextTurn(g);
+  }
+
+  // còn bao nhiêu người đang chơi
+  const alive = g => g.seats.filter((s, i) => activeSeat(g, i));
+
+  // đổ xúc xắc cho người đang tới lượt. die: số (1 viên) hoặc mảng [a, b] (2 viên).
+  // Không có nước đi thì tự qua lượt (hoặc đổ lại nếu ra 6 / ra đôi).
+  function roll(g, die) {
+    if (g.winner != null || g.phase !== 'roll') return g;
+    const color = g.seats[g.turn].color;
+    let dice = Array.isArray(die) ? die.slice(0, 2) : [die];
+    if (g.nd === 2 && dice.length < 2) dice.push(1 + Math.floor(Math.random() * 6));
+    if (g.nd === 1) dice = dice.slice(0, 1);
+    g.dice = dice; g.left = dice.slice(); g.rolls++; g.seq++; g.bonus = false;
+    g.moves = movesFor(g, color);
+    g.last = { t: 'roll', seat: g.turn, color, die: dice[0], dice: dice.slice(), none: !g.moves.length };
+    if (!g.moves.length) { endTurn(g); g.last.passed = true; return g; }
+    g.phase = 'move';
+    return g;
+  }
+
+  // đi ngựa số h (die: dùng viên nào; bỏ trống thì lấy nước đầu tiên của ngựa đó). Trả về false nếu không hợp lệ.
+  function move(g, h, die) {
+    if (g.winner != null || g.phase !== 'move') return false;
+    const m = g.moves.find(x => x.h === h && (die == null || x.die === die)); if (!m) return false;
+    const seat = g.seats[g.turn], color = seat.color;
+    g.horses[color][h] = m.to;
+    if (m.kick) g.horses[m.kick.color][m.kick.h] = -1;
+    g.seq++;
+    g.last = { t: 'move', seat: g.turn, color, h, from: m.from, to: m.to, kick: m.kick, die: m.die, home: m.to >= FINISH };
+    g.left.splice(g.left.indexOf(m.die), 1);
+    if (m.kick || m.to >= FINISH) g.bonus = true;
+    if (doneCount(g, color) >= g.goal) {
+      seat.done = true; g.winner = g.turn; g.phase = 'end'; g.dice = null; g.left = []; g.moves = [];
+      return true;
+    }
+    g.moves = g.left.length ? movesFor(g, color) : [];
+    if (g.moves.length) g.phase = 'move';
+    else endTurn(g);
+    return true;
+  }
+
+  // người chơi rời phòng: bỏ qua lượt của họ, ngựa vẫn nằm trên bàn
+  function leave(g, seatIdx) {
+    const s = g.seats[seatIdx]; if (!s || s.left) return g;
+    s.left = true;
+    for (let h = 0; h < 4; h++) g.horses[s.color][h] = -1;     // ngựa rút về chuồng, khỏi cản đường
+    const rest = alive(g);
+    if (rest.length === 1 && g.winner == null) { g.winner = g.seats.indexOf(rest[0]); g.phase = 'end'; }
+    else if (g.turn === seatIdx && g.winner == null) nextTurn(g);
+    g.seq++;
+    return g;
+  }
+
+  // tổng tiến độ, dùng để xếp hạng khi kết thúc
+  const progress = (g, color) => g.horses[color].reduce((a, p) => a + (p < 0 ? 0 : p >= FINISH ? 70 : p + 1), 0);
+
+  /* ---------- máy chơi ---------- */
+  // điểm nguy hiểm: có ngựa đối thủ đứng phía sau trong tầm 1..6 ô (và đường không bị cản)
+  function danger(g, color, rel) {
+    if (rel < 0 || rel > LAST_TRACK) return 0;
+    const a = abs(color, rel);
+    let d = 0;
+    for (const c in g.horses) {
+      if (+c === color) continue;
+      g.horses[c].forEach(p => {
+        if (p < 0 || p > LAST_TRACK) return;
+        const ap = abs(+c, p);
+        const dist = (ap - a + 52) % 52;     // đi ngược chiều: ngựa đối thủ đứng "sau" mình có chỉ số lớn hơn
+        if (dist >= 1 && dist <= 6 && p + dist <= LAST_TRACK) d += 1;
+      });
+      // ngựa trong chuồng có thể xuất ra đá ô xuất phát
+      if (a === START[+c] && g.horses[c].some(p => p < 0)) d += 1;
+    }
+    return d;
+  }
+
+  function botMove(g, rnd = Math.random) {
+    const color = g.seats[g.turn].color;
+    let best = null, bestScore = -1e9;
+    for (const m of g.moves) {
+      let s = 0;
+      if (m.to >= FINISH) s += 120;
+      if (m.kick) s += 70 + g.horses[m.kick.color][m.kick.h] * 1.2;
+      if (m.from < 0) s += 45;
+      if (m.to >= FIRST_HOME && m.from <= LAST_TRACK) s += 35;
+      s += (m.to - Math.max(0, m.from)) * 0.6 + m.to * 0.15;
+      // tránh vào chỗ nguy hiểm, ưu tiên thoát khỏi nguy hiểm
+      const before = danger(g, color, m.from), after = danger(g, color, m.to);
+      s += (before - after) * 22;
+      if (m.to <= LAST_TRACK && after) s -= 10 + m.to * 0.3;
+      s += rnd() * 6;
+      if (s > bestScore) { bestScore = s; best = m; }
+    }
+    return best ? { h: best.h, die: best.die } : null;
+  }
+  const botPick = (g, rnd) => { const m = botMove(g, rnd); return m ? m.h : null; };
+
+  const api = { COLORS, TRACK, START, HOME, BASE, GOAL_CELL, LAST_TRACK, FIRST_HOME, FINISH,
+    ORDER, cellOf, newGame, legalMoves, roll, move, leave, botPick, botMove, progress, doneCount, alive, abs };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.LUDO = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+/* ===== typhu.js ===== */
+/* Tieu Cuu · Cờ tỷ phú (bàn 32 ô, địa danh Việt Nam)
+ *
+ * Luật chính:
+ *  - 2 xúc xắc. Ra đôi được đổ tiếp, ra đôi 3 lần liên tiếp thì vào tù.
+ *  - Đi qua ô BẮT ĐẦU nhận 200K. Dừng ở đất chưa ai mua thì được mua. Dừng ở đất người khác thì trả tiền thuê.
+ *  - Dừng ở đất của mình (hoặc vừa mua) thì được xây nhà ngay trên ô đó, tối đa 3 nhà. Có đủ bộ cùng màu thì lên khách sạn.
+ *    Có đủ bộ mà chưa xây thì tiền thuê gấp đôi.
+ *  - Hết 30 vòng mà chưa ai thắng thì người giàu nhất (tiền + tài sản) thắng.
+ *  - Thiếu tiền thì tự bán nhà, cầm cố đất. Vẫn không đủ là phá sản.
+ *  - THẮNG khi: độc quyền 1 dãy (mua hết đất trên một cạnh bàn), hoặc sở hữu đủ 4 khu du lịch,
+ *    hoặc tất cả đối thủ phá sản.
+ * Trạng thái là JSON thuần để gửi qua mạng. Xúc xắc và xáo bài do bên gọi truyền vào (chủ phòng).
+ */
+(function (root) {
+  'use strict';
+  const GROUPS = {
+    brown: { name: 'Nâu', hex: '#8d5a3b' }, sky: { name: 'Xanh nhạt', hex: '#5ec8f2' }, pink: { name: 'Hồng', hex: '#e84393' },
+    orange: { name: 'Cam', hex: '#f08a24' }, red: { name: 'Đỏ', hex: '#e53935' }, yellow: { name: 'Vàng', hex: '#f4c20d' },
+    green: { name: 'Xanh lá', hex: '#2e9e4f' }, blue: { name: 'Xanh dương', hex: '#1e5bc6' }, util: { name: 'Công trình', hex: '#7a7a8c' },
+  };
+  const P = (name, group, price, icon, extra = {}) => ({ t: 'prop', name, group, price, icon, ...extra });
+  const BOARD = [
+    { t: 'start', name: 'BẮT ĐẦU', icon: '🏁' },
+    P('Bến Ninh Kiều', 'brown', 100, '🛶'),
+    { t: 'chest', name: 'Khí vận', icon: '💰' },
+    P('Chợ nổi Cái Răng', 'brown', 120, '🍉'),
+    { t: 'tax', name: 'Thuế thu nhập', icon: '🧾', amount: 150 },
+    P('Hồ Gươm', 'sky', 160, '🐢'),
+    { t: 'chance', name: 'Cơ hội', icon: '❓' },
+    P('Vịnh Hạ Long', 'sky', 180, '⛰️', { tour: true }),
+    { t: 'jail', name: 'NHÀ TÙ', icon: '🚔' },
+    P('Phong Nha - Kẻ Bàng', 'pink', 220, '🦇'),
+    { t: 'util', name: 'Thủy điện Hòa Bình', group: 'util', price: 180, icon: '⚡' },
+    P('Cố đô Huế', 'pink', 220, '🏯'),
+    P('Cầu Rồng Đà Nẵng', 'pink', 240, '🐉'),
+    P('Phố cổ Hội An', 'orange', 280, '🏮'),
+    { t: 'chest', name: 'Khí vận', icon: '💰' },
+    P('Biển Nha Trang', 'orange', 280, '🏖️', { tour: true }),
+    { t: 'parking', name: 'BÃI ĐỖ XE', icon: '🚗' },
+    P('Hồ Xuân Hương - Đà Lạt', 'red', 340, '🌸'),
+    { t: 'chance', name: 'Cơ hội', icon: '❓' },
+    P('Bãi Sau - Vũng Tàu', 'red', 340, '🌊'),
+    P('Côn Đảo', 'red', 360, '🏝️', { tour: true }),
+    { t: 'util', name: 'Sân bay Tân Sơn Nhất', group: 'util', price: 220, icon: '✈️' },
+    P('Đảo Phú Quốc', 'yellow', 400, '🐚', { tour: true }),
+    P('Dinh Độc Lập', 'yellow', 420, '🏛️'),
+    { t: 'gotojail', name: 'VÀO TÙ', icon: '👮' },
+    P('Hàm Tân', 'green', 460, '🌴'),
+    P('La Gi', 'green', 460, '⛱️'),
+    { t: 'chest', name: 'Khí vận', icon: '💰' },
+    P('Chợ Bến Thành', 'green', 480, '🕰️'),
+    { t: 'chance', name: 'Cơ hội', icon: '❓' },
+    P('Phố đi bộ Nguyễn Huệ', 'blue', 520, '🚶'),
+    P('Landmark 81', 'blue', 560, '🏙️'),
+  ];
+  const N = BOARD.length, JAIL = 8, START_MONEY = 1500, SALARY = 200, JAIL_FINE = 50, MAX_ROUNDS = 30;
+  const BUYABLE = BOARD.map((b, i) => (b.t === 'prop' || b.t === 'util') ? i : -1).filter(i => i >= 0);
+  const SIDES = [0, 1, 2, 3].map(k => BUYABLE.filter(i => i > k * 8 && i < k * 8 + 8));
+  const TOURS = BOARD.map((b, i) => b.tour ? i : -1).filter(i => i >= 0);
+  const groupTiles = g => BOARD.map((b, i) => b.group === g ? i : -1).filter(i => i >= 0);
+  const RENT_MUL = [0.2, 1.0, 2.4, 4.2, 6.0];     // 0 nhà, 1, 2, 3 nhà, khách sạn
+  const r5 = v => Math.max(5, Math.round(v / 5) * 5);
+  const buildCost = i => r5(BOARD[i].price / 2);
+  const mortgageValue = i => r5(BOARD[i].price / 2);
+  const unmortgageCost = i => r5(BOARD[i].price * 0.55);
+
+  // ---------- thẻ Cơ hội & Khí vận (ảnh: img/tp/c01..c16, k01..k16) ----------
+  const CHANCE = [
+    { title: 'Bắt đầu vương giả', text: 'Tiến thẳng về ô BẮT ĐẦU, nhận ngay 200K.', fx: { go: 0 } },
+    { title: 'Du lịch La Gi & Hàm Tân', text: 'Đi nghỉ mát ở biển La Gi. Qua BẮT ĐẦU nhận 200K, thưởng thêm 100K.', fx: { go: 26, money: 100 } },
+    { title: 'Kỳ nghỉ Đà Lạt', text: 'Dừng chân ngắm Hồ Xuân Hương. Nhận 100K tài trợ du lịch.', fx: { go: 17, money: 100 } },
+    { title: 'Khám phá Phong Nha', text: 'Tham quan Phong Nha - Kẻ Bàng, trả 50K tiền vé.', fx: { go: 9, money: -50 } },
+    { title: 'Siêu cúp Landmark 81', text: 'Được mời dự sự kiện, tiến thẳng đến Landmark 81.', fx: { go: 31 } },
+    { title: 'Chuyến bay khẩn cấp', text: 'Tiến thẳng đến Sân bay Tân Sơn Nhất. Qua BẮT ĐẦU nhận 200K.', fx: { go: 21 } },
+    { title: 'Lấn sân đầu tư', text: 'Xây 1 nhà trên đất của bạn với giá ưu đãi 50K.', fx: { cheapHouse: 50 } },
+    { title: 'Thưởng ghi bàn', text: 'Bạn vừa lập hat-trick! Mỗi người chơi chúc mừng bạn 50K.', fx: { fromEach: 50 } },
+    { title: 'Quân sư chuyển nhượng', text: 'Nhận thẻ RA TÙ MIỄN PHÍ, giữ lại để dùng sau.', fx: { jailCard: 1 } },
+    { title: 'Trễ chuyến tàu', text: 'Quên hành lý, lùi lại 3 ô.', fx: { step: -3 } },
+    { title: 'Tăng tốc kinh doanh', text: 'Tiến lên 5 ô. Qua BẮT ĐẦU vẫn được nhận lương.', fx: { step: 5 } },
+    { title: 'Vào tù vì phạm lỗi', text: 'Phạm lỗi nguy hiểm! Vào tù ngay, không qua BẮT ĐẦU.', fx: { jail: 1 } },
+    { title: 'Sửa chữa khách sạn', text: 'Bảo trì nhà cửa: trả 25K mỗi nhà, 100K mỗi khách sạn.', fx: { repair: [25, 100] } },
+    { title: 'Nâng cấp đội hình', text: 'Đầu tư trang thiết bị tập luyện, trả ngân hàng 150K.', fx: { money: -150 } },
+    { title: 'Cơ hội vàng', text: 'Được đổ xúc xắc thêm một lần nữa!', fx: { again: 1 } },
+    { title: 'Đường đến biển Nha Trang', text: 'Tiến thẳng đến Biển Nha Trang. Qua BẮT ĐẦU nhận 200K.', fx: { go: 15 } },
+  ];
+  const CHEST = [
+    { title: 'Lộc trời ban', text: 'Trúng xổ số Cờ Tỷ Phú, nhận ngay 200K.', fx: { money: 200 } },
+    { title: 'Quỹ từ thiện Chợ Bến Thành', text: 'Mỗi người chơi ủng hộ bạn 50K.', fx: { fromEach: 50 } },
+    { title: 'Hoàn thuế xa xỉ', text: 'Được hoàn thuế từ Landmark 81, nhận 100K.', fx: { money: 100 } },
+    { title: 'Chi phí y tế', text: 'Kiểm tra sức khỏe, điều trị chấn thương, trả 50K.', fx: { money: -50 } },
+    { title: 'Tiền thưởng bản quyền', text: 'Hợp đồng quảng cáo và bản quyền hình ảnh, nhận 150K.', fx: { money: 150 } },
+    { title: 'Tiệc khánh thành', text: 'Khánh thành khu nghỉ dưỡng La Gi, trả mỗi người chơi 50K.', fx: { toEach: 50 } },
+    { title: 'Trợ cấp đầu tư', text: 'Ngân hàng hỗ trợ phát triển vùng Hàm Tân, nhận 100K.', fx: { money: 100 } },
+    { title: 'Mua bảo hiểm', text: 'Đến hạn đóng bảo hiểm tài sản, trả 100K.', fx: { money: -100 } },
+    { title: 'Chi phí đào tạo', text: 'Tài trợ học viện bóng đá trẻ, trả 100K.', fx: { money: -100 } },
+    { title: 'Miễn tù đặc xá', text: 'Nhận thẻ RA TÙ MIỄN PHÍ, giữ lại để dùng sau.', fx: { jailCard: 1 } },
+    { title: 'Thuế thu nhập đặc biệt', text: 'Nộp thuế thu nhập bất thường, trả 150K.', fx: { money: -150 } },
+    { title: 'Bạn bè trợ giúp', text: 'Mọi người mừng sinh nhật bạn, mỗi người tặng 30K.', fx: { fromEach: 30 } },
+    { title: 'Thu hoạch từ đất đai', text: 'Lợi nhuận cho thuê đất nông trại, nhận 80K.', fx: { money: 80 } },
+    { title: 'Vé trận chung kết', text: 'Bán lại vé trận đấu đỉnh cao, nhận 50K.', fx: { money: 50 } },
+    { title: 'Cứu trợ thiên tai', text: 'Ủng hộ đồng bào miền Trung, trả 100K.', fx: { money: -100 } },
+    { title: 'Năm mới phát tài', text: 'Lì xì năm mới từ câu lạc bộ, nhận 100K.', fx: { money: 100 } },
+  ];
+
+  function shuffle(n, rnd) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function newGame({ seats, rnd = Math.random, money = START_MONEY, maxRounds = MAX_ROUNDS }) {
+    return { maxRounds,
+      seats: seats.map(s => ({ ...s, money, pos: 0, jail: 0, jailCards: 0, out: false, doubles: 0 })),
+      own: {}, lvl: {}, mort: {},           // own[tile] = chỉ số người chơi, lvl = số nhà (4 = khách sạn), mort = đã cầm cố
+      turn: 0, phase: 'roll', dice: null, offer: null, again: false,
+      deckC: shuffle(16, rnd), deckK: shuffle(16, rnd), log: [], last: null, winner: null, winWhy: '', seq: 0, round: 1,
+    };
+  }
+
+  const alive = g => g.seats.filter(s => !s.out);
+  const ownedBy = (g, si) => BUYABLE.filter(i => g.own[i] === si);
+  const hasGroup = (g, si, grp) => groupTiles(grp).every(i => g.own[i] === si);
+  function rentOf(g, i, diceSum = 7) {
+    const b = BOARD[i], o = g.own[i]; if (o == null || g.mort[i]) return 0;
+    if (b.t === 'util') { const n = BUYABLE.filter(k => BOARD[k].t === 'util' && g.own[k] === o).length; return diceSum * (n >= 2 ? 25 : 10); }
+    const lv = g.lvl[i] || 0;
+    let r = r5(b.price * RENT_MUL[lv]);
+    if (!lv && hasGroup(g, o, b.group)) r *= 2;
+    return r;
+  }
+  function netWorth(g, si) {
+    const s = g.seats[si]; if (s.out) return 0;
+    return s.money + ownedBy(g, si).reduce((a, i) => a + (g.mort[i] ? 0 : mortgageValue(i)) + (g.lvl[i] || 0) * buildCost(i) / 2, 0);
+  }
+  function canBuild(g, si, i) {
+    const b = BOARD[i];
+    // chỉ xây được trên ô mình đang đứng (xây nhiều căn một lúc cũng được). Nhà 1–3: đất của mình là được. Khách sạn: phải có đủ bộ cùng màu.
+    const lv = g.lvl[i] || 0;
+    if (b.t !== 'prop' || g.own[i] !== si || g.mort[i] || lv >= 4 || g.seats[si].money < buildCost(i)) return false;
+    if (g.seats[si].pos !== i) return false;
+    return lv < 3 || (hasGroup(g, si, b.group) && groupTiles(b.group).every(k => !g.mort[k]));
+  }
+
+  function log(g, msg, kind = '') { g.log.unshift({ msg, kind }); if (g.log.length > 30) g.log.length = 30; }
+
+  // ---------- tiền: trả, thiếu thì bán nhà/cầm cố, vẫn thiếu thì phá sản ----------
+  function raise(g, si, need) {
+    const s = g.seats[si];
+    // bán nhà (đất rẻ trước)
+    const mine = ownedBy(g, si).sort((a, b) => BOARD[a].price - BOARD[b].price);
+    while (s.money < need) {
+      const i = mine.filter(k => (g.lvl[k] || 0) > 0).sort((a, b) => (g.lvl[b] || 0) - (g.lvl[a] || 0))[0];
+      if (i == null) break;
+      g.lvl[i]--; s.money += r5(buildCost(i) / 2); log(g, `${s.name} bán bớt nhà ở ${BOARD[i].name}`, 'sell');
+    }
+    for (const i of mine) {
+      if (s.money >= need) break;
+      if (!g.mort[i] && !(g.lvl[i] > 0)) { g.mort[i] = true; s.money += mortgageValue(i); log(g, `${s.name} cầm cố ${BOARD[i].name}`, 'sell'); }
+    }
+    return s.money >= need;
+  }
+  function pay(g, si, amount, to = null) {
+    const s = g.seats[si]; amount = Math.round(amount);
+    if (amount <= 0) return true;
+    if (s.money < amount && !raise(g, si, amount)) { bankrupt(g, si, to); return false; }
+    s.money -= amount;
+    if (to != null && !g.seats[to].out) g.seats[to].money += amount;
+    return true;
+  }
+  function bankrupt(g, si, to) {
+    const s = g.seats[si];
+    s.out = true;
+    const cash = Math.max(0, s.money); s.money = 0;
+    for (const i of ownedBy(g, si)) {
+      if (to != null && !g.seats[to].out) { g.own[i] = to; delete g.lvl[i]; }
+      else { delete g.own[i]; delete g.lvl[i]; delete g.mort[i]; }
+    }
+    if (to != null && !g.seats[to].out) g.seats[to].money += cash;
+    log(g, `${s.name} phá sản! 💸`, 'out');
+    g.last = { ...(g.last || {}), bankrupt: si };
+    checkWin(g);
+  }
+
+  function checkWin(g) {
+    if (g.winner != null) return true;
+    const live = g.seats.map((s, i) => s.out ? -1 : i).filter(i => i >= 0);
+    if (live.length === 1) { g.winner = live[0]; g.winWhy = 'Các đối thủ đều phá sản'; }
+    for (const si of live) {
+      if (g.winner != null) break;
+      const side = SIDES.findIndex(list => list.every(i => g.own[i] === si));
+      if (side >= 0) { g.winner = si; g.winWhy = `Độc quyền cả dãy ${['dưới', 'trái', 'trên', 'phải'][side]} của bàn cờ`; break; }
+      if (TOURS.every(i => g.own[i] === si)) { g.winner = si; g.winWhy = 'Sở hữu đủ 4 khu du lịch'; break; }
+    }
+    if (g.winner != null) { g.phase = 'end'; g.offer = null; log(g, `🏆 ${g.seats[g.winner].name} thắng: ${g.winWhy}`, 'win'); return true; }
+    return false;
+  }
+
+  // ---------- di chuyển & xử lý ô ----------
+  function moveTo(g, si, target, { passGo = true, path = null } = {}) {
+    const s = g.seats[si], from = s.pos;
+    if (passGo && target < from && target !== from) { s.money += SALARY; log(g, `${s.name} qua BẮT ĐẦU, nhận ${SALARY}K`, 'go'); }
+    s.pos = target;
+    g.last = { ...(g.last || {}), move: { si, from, to: target, path: path || null } };
+  }
+  function stepMove(g, si, steps) {
+    const s = g.seats[si], from = s.pos, path = [];
+    const dir = steps > 0 ? 1 : -1;
+    for (let k = 1; k <= Math.abs(steps); k++) path.push(((from + dir * k) % N + N) % N);
+    const to = path[path.length - 1];
+    if (steps > 0 && to < from) { s.money += SALARY; log(g, `${s.name} qua BẮT ĐẦU, nhận ${SALARY}K`, 'go'); }
+    s.pos = to;
+    g.last = { ...(g.last || {}), move: { si, from, to, path } };
+  }
+  function toJail(g, si) {
+    const s = g.seats[si]; s.pos = JAIL; s.jail = 1; s.doubles = 0; g.again = false;
+    g.last = { ...(g.last || {}), jailed: si, move: { si, from: g.last && g.last.move ? g.last.move.to : JAIL, to: JAIL, path: null, jump: true } };
+    log(g, `${s.name} vào tù 🚔`, 'jail');
+  }
+
+  function land(g, si, diceSum, depth = 0) {
+    const s = g.seats[si], i = s.pos, b = BOARD[i];
+    if (b.t === 'prop' || b.t === 'util') {
+      const o = g.own[i];
+      if (o == null) { g.offer = { tile: i, price: b.price }; g.phase = 'buy'; return; }
+      if (o !== si && !g.mort[i]) {
+        const r = rentOf(g, i, diceSum);
+        log(g, `${s.name} trả ${r}K tiền thuê ${b.name} cho ${g.seats[o].name}`, 'rent');
+        g.last = { ...(g.last || {}), rent: { si, to: o, amount: r, tile: i } };
+        pay(g, si, r, o);
+      }
+    } else if (b.t === 'tax') {
+      log(g, `${s.name} nộp thuế ${b.amount}K`, 'tax'); g.last = { ...(g.last || {}), tax: { si, amount: b.amount } };
+      pay(g, si, b.amount);
+    } else if (b.t === 'gotojail') { toJail(g, si); }
+    else if ((b.t === 'chance' || b.t === 'chest') && depth < 3) {
+      const deckKey = b.t === 'chance' ? 'deckC' : 'deckK';
+      const idx = g[deckKey].shift(); g[deckKey].push(idx);
+      const card = (b.t === 'chance' ? CHANCE : CHEST)[idx];
+      g.last = { ...(g.last || {}), card: { kind: b.t, idx, si } };
+      log(g, `${s.name} rút thẻ ${b.name}: ${card.title}`, 'card');
+      applyCard(g, si, card.fx, diceSum, depth);
+    }
+    if (g.phase !== 'buy' && g.phase !== 'end') afterLand(g, si);
+  }
+  function applyCard(g, si, fx, diceSum, depth) {
+    const s = g.seats[si], others = g.seats.map((x, k) => k).filter(k => k !== si && !g.seats[k].out);
+    if (fx.money > 0) s.money += fx.money;
+    if (fx.money < 0) { if (!pay(g, si, -fx.money)) return; }
+    if (fx.fromEach) for (const k of others) pay(g, k, fx.fromEach, si);
+    if (fx.toEach) for (const k of others) { if (!pay(g, si, fx.toEach, k)) return; }
+    if (fx.jailCard) s.jailCards++;
+    if (fx.again) g.again = true;
+    if (fx.repair) {
+      const mine = ownedBy(g, si); let cost = 0;
+      for (const i of mine) { const lv = g.lvl[i] || 0; cost += lv === 4 ? fx.repair[1] : lv * fx.repair[0]; }
+      if (cost && !pay(g, si, cost)) return;
+    }
+    if (fx.cheapHouse) {
+      const cand = ownedBy(g, si).filter(i => BOARD[i].t === 'prop' && !g.mort[i] && (g.lvl[i] || 0) < 4).sort((a, b) => BOARD[b].price - BOARD[a].price);
+      if (cand.length && s.money >= fx.cheapHouse) { s.money -= fx.cheapHouse; g.lvl[cand[0]] = (g.lvl[cand[0]] || 0) + 1; log(g, `${s.name} xây nhà giá rẻ ở ${BOARD[cand[0]].name}`, 'build'); g.last.built = cand[0]; }
+    }
+    if (fx.jail) { toJail(g, si); return; }
+    if (fx.go != null) { moveTo(g, si, fx.go); land(g, si, diceSum, depth + 1); g.last.skipAfter = true; return; }
+    if (fx.step) { stepMove(g, si, fx.step); land(g, si, diceSum, depth + 1); g.last.skipAfter = true; }
+  }
+  function afterLand(g, si) {
+    if (g.last && g.last.skipAfter) { delete g.last.skipAfter; return; }
+    if (checkWin(g)) return;
+    if (g.seats[si].out) { nextTurn(g); return; }
+    g.phase = 'act';
+  }
+
+  function nextTurn(g) {
+    if (checkWin(g)) return;
+    g.again = false; g.offer = null; g.dice = null; g.bt = {};
+    const n = g.seats.length;
+    for (let k = 1; k <= n; k++) {
+      const i = (g.turn + k) % n;
+      if (!g.seats[i].out) { if (i <= g.turn) g.round++; g.turn = i; break; }
+    }
+    // hết số vòng: ai có tổng tài sản lớn nhất thắng
+    if (g.maxRounds && g.round > g.maxRounds) {
+      const live = g.seats.map((x, k) => k).filter(k => !g.seats[k].out).sort((a, b) => netWorth(g, b) - netWorth(g, a));
+      g.winner = live[0]; g.winWhy = `Hết ${g.maxRounds} vòng, giàu nhất bàn cờ`; g.phase = 'end';
+      log(g, `🏆 ${g.seats[g.winner].name} thắng: ${g.winWhy}`, 'win'); return;
+    }
+    g.seats[g.turn].doubles = 0;
+    g.phase = 'roll';
+  }
+
+  // ---------- các hành động của người chơi ----------
+  // act: { t: 'roll', dice:[a,b] } | buy | skip | build(tile) | sell(tile) | mortgage(tile) | unmortgage(tile) | payjail | usecard | end
+  function act(g, si, a) {
+    const r = actInner(g, si, a);
+    // người đang tới lượt vừa phá sản thì chuyển lượt
+    if (r && g.winner == null && g.seats[g.turn].out) nextTurn(g);
+    return r;
+  }
+  function actInner(g, si, a) {
+    if (g.winner != null || si !== g.turn || g.seats[si].out) return false;
+    const s = g.seats[si];
+    g.seq++;
+    g.last = { t: a.t, si };
+    if (a.t === 'roll') {
+      if (g.phase !== 'roll') return false;
+      const [d1, d2] = a.dice, sum = d1 + d2, dbl = d1 === d2;
+      g.dice = [d1, d2]; g.last.dice = [d1, d2];
+      if (s.jail) {
+        if (dbl) { s.jail = 0; log(g, `${s.name} đổ đôi, ra tù!`, 'jail'); g.again = false; stepMove(g, si, sum); land(g, si, sum); return true; }
+        s.jail++;
+        if (s.jail > 3) { log(g, `${s.name} ở tù 3 lượt, nộp phạt ${JAIL_FINE}K để ra`, 'jail'); s.jail = 0; if (!pay(g, si, JAIL_FINE)) return true; stepMove(g, si, sum); land(g, si, sum); return true; }
+        log(g, `${s.name} chưa ra tù được (${d1}+${d2})`, 'jail'); g.phase = 'act'; return true;
+      }
+      if (dbl) { s.doubles++; if (s.doubles >= 3) { log(g, `${s.name} đổ đôi 3 lần liền, vào tù!`, 'jail'); toJail(g, si); g.phase = 'act'; return true; } g.again = true; }
+      else g.again = false;
+      stepMove(g, si, sum); land(g, si, sum);
+      return true;
+    }
+    if (a.t === 'buy' || a.t === 'skip') {
+      if (g.phase !== 'buy' || !g.offer) return false;
+      const i = g.offer.tile;
+      if (a.t === 'buy') {
+        if (s.money < g.offer.price) return false;
+        s.money -= g.offer.price; g.own[i] = si; g.last.bought = i; log(g, `${s.name} mua ${BOARD[i].name} giá ${g.offer.price}K`, 'buy');
+      } else log(g, `${s.name} bỏ qua ${BOARD[i].name}`, '');
+      g.offer = null; g.phase = 'act';
+      checkWin(g);
+      return true;
+    }
+    if (a.t === 'build') {
+      if (g.phase === 'end' || !canBuild(g, si, a.tile)) return false;
+      s.money -= buildCost(a.tile); g.lvl[a.tile] = (g.lvl[a.tile] || 0) + 1; g.last.built = a.tile; (g.bt = g.bt || {})[a.tile] = 1;
+      log(g, `${s.name} ${g.lvl[a.tile] === 4 ? 'xây khách sạn' : 'xây nhà'} ở ${BOARD[a.tile].name}`, 'build'); return true;
+    }
+    if (a.t === 'sell') {
+      const i = a.tile; if (g.own[i] !== si || !(g.lvl[i] > 0)) return false;
+      g.lvl[i]--; s.money += r5(buildCost(i) / 2); log(g, `${s.name} bán nhà ở ${BOARD[i].name}`, 'sell'); return true;
+    }
+    if (a.t === 'mortgage') {
+      const i = a.tile; if (g.own[i] !== si || g.mort[i] || groupTiles(BOARD[i].group).some(k => g.lvl[k] > 0)) return false;
+      g.mort[i] = true; s.money += mortgageValue(i); log(g, `${s.name} cầm cố ${BOARD[i].name} lấy ${mortgageValue(i)}K`, 'sell'); return true;
+    }
+    if (a.t === 'unmortgage') {
+      const i = a.tile; if (g.own[i] !== si || !g.mort[i] || s.money < unmortgageCost(i)) return false;
+      s.money -= unmortgageCost(i); delete g.mort[i]; log(g, `${s.name} chuộc lại ${BOARD[i].name}`, 'buy'); return true;
+    }
+    if (a.t === 'payjail' || a.t === 'usecard') {
+      if (!s.jail || g.phase !== 'roll') return false;
+      if (a.t === 'usecard') { if (!s.jailCards) return false; s.jailCards--; log(g, `${s.name} dùng thẻ ra tù miễn phí`, 'jail'); }
+      else { if (s.money < JAIL_FINE) return false; s.money -= JAIL_FINE; log(g, `${s.name} nộp ${JAIL_FINE}K ra tù`, 'jail'); }
+      s.jail = 0; return true;
+    }
+    if (a.t === 'end') {
+      if (g.phase === 'buy') { g.offer = null; }
+      else if (g.phase !== 'act') return false;
+      if (g.again && !s.jail) { g.phase = 'roll'; g.again = false; g.dice = null; log(g, `${s.name} được đổ tiếp 🎲`, ''); return true; }
+      nextTurn(g); return true;
+    }
+    return false;
+  }
+
+  /* ---------- máy chơi ---------- */
+  function botAction(g, rnd = Math.random) {
+    const si = g.turn, s = g.seats[si];
+    if (g.phase === 'roll') {
+      if (s.jail && s.jailCards) return { t: 'usecard' };
+      if (s.jail && s.money > 400 && s.jail >= 2) return { t: 'payjail' };
+      return { t: 'roll', dice: [1 + Math.floor(rnd() * 6), 1 + Math.floor(rnd() * 6)] };
+    }
+    if (g.phase === 'buy') {
+      const i = g.offer.tile, b = BOARD[i], price = g.offer.price;
+      const grp = b.group ? groupTiles(b.group) : [];
+      const completes = grp.filter(k => k !== i).every(k => g.own[k] === si);
+      const side = SIDES.find(list => list.includes(i)), sideLeft = side.filter(k => g.own[k] !== si && k !== i).length;
+      const tourLeft = b.tour ? TOURS.filter(k => g.own[k] !== si && k !== i).length : 9;
+      const blocks = g.seats.some((x, k) => k !== si && !x.out && (side.filter(t => t !== i).every(t => g.own[t] === k) || (b.tour && TOURS.filter(t => t !== i).every(t => g.own[t] === k))));
+      const reserve = completes || sideLeft === 0 || tourLeft === 0 || blocks ? 0 : 60;
+      return s.money - price >= reserve ? { t: 'buy' } : { t: 'skip' };
+    }
+    if (g.phase === 'act') {
+      // chuộc đất khi dư dả
+      const m = ownedBy(g, si).find(i => g.mort[i] && s.money - unmortgageCost(i) > 500);
+      if (m != null) return { t: 'unmortgage', tile: m };
+      const cand = ownedBy(g, si).filter(i => canBuild(g, si, i) && s.money - buildCost(i) > 150)
+        .sort((a, b) => (g.lvl[a] || 0) - (g.lvl[b] || 0) || BOARD[b].price - BOARD[a].price);
+      if (cand.length) return { t: 'build', tile: cand[0] };
+      return { t: 'end' };
+    }
+    return null;
+  }
+
+  const api = { BOARD, GROUPS, N, JAIL, SALARY, JAIL_FINE, START_MONEY, BUYABLE, SIDES, TOURS, CHANCE, CHEST,
+    groupTiles, rentOf, buildCost, mortgageValue, unmortgageCost, canBuild, hasGroup, ownedBy, netWorth, alive,
+    MAX_ROUNDS, newGame, act, botAction, bankrupt, nextTurn, checkWin, RENT_MUL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.TP = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+/* ===== guesswho.js ===== */
+/*
+ * Đoán Ai — bộ máy game kiểu "Guess Who".
+ * 1500 nhân vật chibi tự tạo, sinh cố định từ hạt giống (mọi máy ra cùng một bộ, không cần file dữ liệu).
+ * window.GW: CHARS, byId, QUESTIONS, GROUPS, svg(), pickBoard(), answer(), remaining(), botChoose().
+ */
+(function () {
+  /* ---------- số ngẫu nhiên có hạt giống ---------- */
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  const wpick = (r, table) => { let s = 0; for (const k in table) s += table[k]; let x = r() * s; for (const k in table) { x -= table[k]; if (x < 0) return k; } return Object.keys(table)[0]; };
+  const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+
+  /* ---------- bảng màu ---------- */
+  const SKIN = ['#ffe3d1', '#f6c7a1', '#d89a6c', '#9a6443'];
+  const SKIN_D = ['#f3b9a0', '#e3a07a', '#b9784c', '#7a4a2f'];
+  const HAIR = { black: '#2d2433', brown: '#7b4a2b', blonde: '#f4c84f', red: '#e2602f', pink: '#ff7eb8', blue: '#4b9dff', purple: '#9a68f2', silver: '#dcdde6' };
+  const HAIR_D = { black: '#17121b', brown: '#57321b', blonde: '#cf9d22', red: '#b4401b', pink: '#e2509a', blue: '#2d74d8', purple: '#7342cf', silver: '#aeb0bf' };
+  const EYE = { brown: '#6b4129', blue: '#2f86e6', green: '#2fae62' };
+  const SHIRT = { red: '#ef4646', yellow: '#fbbf24', green: '#33c26b', blue: '#3b82f6', purple: '#8b5cf6', pink: '#f472b6' };
+  const SHIRT_D = { red: '#c32b2b', yellow: '#d99a06', green: '#1f9a4f', blue: '#2563d6', purple: '#6a3fd6', pink: '#d9478f' };
+  const CARD_BG = ['#ffe9f2', '#e9f3ff', '#eafbef', '#fff5dc', '#f1eaff', '#e6fbfb', '#fff0e6', '#f4f4f8'];
+
+  const HC_NAME = { black: 'đen', brown: 'nâu', blonde: 'vàng', red: 'đỏ cam', pink: 'hồng', blue: 'xanh dương', purple: 'tím', silver: 'bạc' };
+  const SHIRT_NAME = { red: 'đỏ', yellow: 'vàng', green: 'xanh lá', blue: 'xanh dương', purple: 'tím', pink: 'hồng' };
+
+  /* kiểu tóc: g = giới tính, len = short | long | tied | bald */
+  const STYLES = {
+    short:    { g: 'm', len: 'short' },
+    spiky:    { g: 'm', len: 'short' },
+    curly:    { g: 'm', len: 'short', curly: true },
+    mop:      { g: 'm', len: 'short', bangs: true },
+    longm:    { g: 'm', len: 'long' },
+    bald:     { g: 'm', len: 'bald' },
+    topknot:  { g: 'm', len: 'tied' },
+    bob:      { g: 'f', len: 'short', bangsOpt: true },
+    pixie:    { g: 'f', len: 'short' },
+    curlybob: { g: 'f', len: 'short', curly: true },
+    long:     { g: 'f', len: 'long', bangsOpt: true },
+    curlylong:{ g: 'f', len: 'long', curly: true },
+    pony:     { g: 'f', len: 'tied', bangsOpt: true },
+    twin:     { g: 'f', len: 'tied', bangsOpt: true },
+    bun:      { g: 'f', len: 'tied', bangsOpt: true },
+  };
+  const HAT_OK = new Set(['short', 'curly', 'longm', 'long', 'curlylong', 'pony', 'twin', 'bob', 'curlybob', 'pixie']);
+
+  /* ---------- tên + tính cách ---------- */
+  const N_M = ['An', 'Bảo', 'Bình', 'Cường', 'Danh', 'Đạt', 'Duy', 'Dũng', 'Hải', 'Hào', 'Hiếu', 'Hòa', 'Hoàng', 'Hùng', 'Huy', 'Khang', 'Khải', 'Khánh', 'Khoa', 'Kiên', 'Lâm', 'Lộc', 'Long', 'Luân', 'Mạnh', 'Minh', 'Nam', 'Nghĩa', 'Nhân', 'Phát', 'Phong', 'Phúc', 'Quang', 'Quân', 'Sang', 'Sơn', 'Tài', 'Tâm', 'Thắng', 'Thành', 'Thịnh', 'Tín', 'Toàn', 'Trí', 'Trung', 'Tuấn', 'Tùng', 'Vinh', 'Vũ', 'Việt'];
+  const N_F = ['Anh', 'Châu', 'Chi', 'Diệp', 'Dung', 'Duyên', 'Giang', 'Hà', 'Hạnh', 'Hân', 'Hằng', 'Hiền', 'Hoa', 'Hương', 'Huyền', 'Khuê', 'Lan', 'Liên', 'Linh', 'Loan', 'Ly', 'Mai', 'My', 'Nga', 'Ngân', 'Ngọc', 'Nhi', 'Nhung', 'Oanh', 'Phương', 'Quyên', 'Quỳnh', 'Tâm', 'Thảo', 'Thư', 'Thùy', 'Trang', 'Trâm', 'Trinh', 'Trúc', 'Tuyết', 'Uyên', 'Vân', 'Vy', 'Xuân', 'Yến', 'Hồng', 'Diễm', 'Kiều', 'Thy'];
+  const N_X = ['Mít', 'Na', 'Bơ', 'Cốm', 'Kem', 'Su', 'Bin', 'Bon', 'Tôm', 'Tép', 'Sóc', 'Gạo', 'Nếp', 'Bắp', 'Khoai', 'Đậu', 'Mận', 'Đào', 'Lê', 'Táo', 'Cam', 'Quýt', 'Bưởi', 'Chanh', 'Ổi', 'Xoài', 'Dừa', 'Me', 'Dâu', 'Nho', 'Mơ', 'Bông', 'Kẹo', 'Bánh', 'Mochi', 'Pudding', 'Đậu Hũ', 'Bánh Bao', 'Sữa', 'Trà Sữa', 'Muối', 'Tiêu', 'Gừng', 'Sả', 'Mì', 'Phở', 'Bún', 'Xôi', 'Chè', 'Rau Má', 'Bí', 'Bầu', 'Su Su', 'Cà Rốt', 'Nấm', 'Mây', 'Gió', 'Nắng', 'Sao', 'Bi', 'Bo', 'Ken', 'Ben', 'Tin', 'Tun', 'Xu', 'Cún', 'Mèo', 'Thỏ', 'Chíp', 'Heo', 'Gấu', 'Mun', 'Miu', 'Lu', 'Pi', 'Ty', 'Bột', 'Cà Phê', 'Ca Cao'];
+  const PRE = { m: ['Bé', 'Anh', 'Cậu', 'Chú', 'Cu'], f: ['Bé', 'Chị', 'Cô', 'Nàng', 'Dì'], mo: ['Ông', 'Bác', 'Chú'], fo: ['Bà', 'Bác', 'Dì'] };
+  const FUNS = ['mê trà sữa', 'sợ gián', 'ngủ nướng tới trưa', 'hát karaoke dở tệ', 'ăn cay siêu đỉnh', 'nói nhiều nhất xóm', 'nghiện game', 'mê mèo', 'cuồng cún', 'thích trồng cây', 'giỏi nấu ăn', 'hay quên chìa khóa', 'chạy bộ mỗi sáng', 'mê phim kinh dị', 'sợ ma', 'thích chụp ảnh', 'mê bánh tráng trộn', 'nghiện cà phê sữa đá', 'đi đâu cũng trễ', 'luôn đúng giờ', 'ghiền đọc truyện', 'mê đá bóng', 'giỏi toán', 'hay cười lớn', 'dễ khóc khi xem phim', 'mê du lịch bụi', 'thích ngủ trưa', 'hay nhảy TikTok', 'mê ăn vặt', 'cầm điện thoại cả ngày', 'giữ tiền giỏi', 'tiêu tiền siêu nhanh', 'mê sưu tầm sticker', 'hát trong nhà tắm', 'sợ độ cao', 'thích mưa', 'ghét rau', 'ăn sáng bằng phở', 'mê bún bò', 'nghiện trà đào', 'thích vẽ', 'chơi đàn ghi-ta', 'mê cờ tướng', 'thích câu cá', 'hay nói đùa', 'nghiêm túc quá mức', 'mê đồ màu hồng', 'thích đi chợ đêm', 'dậy sớm nhất nhà', 'ngủ là ngáy', 'thích tập gym', 'lười tập thể dục', 'mê kẹo dẻo', 'hay lạc đường', 'nhớ dai', 'thích làm bánh', 'mê xem bói', 'thích hóng chuyện', 'mê hoa', 'nuôi cá vàng', 'thích săn sale', 'mê áo khoác', 'sợ chó', 'mê sầu riêng', 'ghét sầu riêng', 'thích nhảy múa', 'hát hay như ca sĩ', 'mê múa lân', 'thích thả diều', 'giỏi tiếng Anh', 'mê truyện tranh', 'thích xếp hình', 'hay làm thơ', 'mê mì cay', 'mê bánh mì', 'thích đi xe đạp', 'luôn mang ô', 'thích ngắm sao', 'mê ốc', 'hay ăn khuya'];
+
+  /* ---------- sinh nhân vật ---------- */
+  function makeTraits(r) {
+    const g = r() < .5 ? 'm' : 'f';
+    const head = wpick(r, g === 'm' ? { none: 46, cap: 12, beanie: 9, cat: 7, crown: 7, phones: 12 } : { none: 38, cap: 8, beanie: 8, bow: 15, cat: 10, crown: 8, phones: 9 });
+    let styles = Object.keys(STYLES).filter(k => STYLES[k].g === g);
+    if (head === 'cap' || head === 'beanie') styles = styles.filter(k => HAT_OK.has(k));
+    const hs = pick(r, styles), st = STYLES[hs];
+    const hc = st.len === 'bald' ? 'none' : wpick(r, { black: 26, brown: 20, blonde: 13, red: 9, pink: 9, blue: 8, purple: 8, silver: 9 });
+    const bangs = !!st.bangs || (!!st.bangsOpt && head !== 'cap' && head !== 'beanie' && r() < .5);
+    return {
+      g, skin: wpick(r, { 0: 34, 1: 30, 2: 20, 3: 16 }) | 0, hs, hc, bangs,
+      eye: wpick(r, { brown: 52, blue: 25, green: 23 }),
+      gl: wpick(r, { none: 60, round: 26, sun: 14 }),
+      head,
+      fh: g === 'm' ? wpick(r, { none: 58, mus: 20, beard: 22 }) : 'none',
+      frk: r() < .25,
+      mouth: wpick(r, { smile: 40, grin: 28, tongue: 16, o: 16 }),
+      ear: r() < (g === 'f' ? .45 : .12),
+      shirt: wpick(r, { red: 1, yellow: 1, green: 1, blue: 1, purple: 1, pink: 1 }),
+    };
+  }
+  const FEATS = ['g', 'skin', 'hs', 'hc', 'bangs', 'eye', 'gl', 'head', 'fh', 'frk', 'mouth', 'ear', 'shirt'];
+  const codeMap = {};
+  const encode = t => FEATS.map(f => { const k = f + ':' + t[f]; return codeMap[k] ?? (codeMap[k] = Object.keys(codeMap).length); });
+
+  const TOTAL = 1500;
+  function generate() {
+    const r = rng(20261215), list = [], names = new Set(), F = FEATS.length, codes = new Int16Array(TOTAL * F);
+    let guard = 0;
+    while (list.length < TOTAL && guard++ < 200000) {
+      const t = makeTraits(r), e = encode(t);
+      // khác rõ ràng: mỗi cặp nhân vật khác nhau ít nhất 3 đặc điểm nhìn thấy được
+      let close = false;
+      for (let i = 0, n = list.length; i < n && !close; i++) {
+        let d = 0; const o = i * F;
+        for (let k = 0; k < F && d < 3; k++) if (codes[o + k] !== e[k]) d++;
+        if (d < 3) close = true;
+      }
+      if (close) continue;
+      const old = t.hc === 'silver' || t.hs === 'bald';
+      const pre = t.fh === 'beard' && !old ? ['Anh', 'Chú', 'Bác'] : PRE[t.g + (old ? 'o' : '')];
+      const pool = t.g === 'm' ? N_M.concat(N_X) : N_F.concat(N_X);
+      let name = '';
+      for (let k = 0; k < 40 && (!name || names.has(name)); k++) name = pick(r, pre) + ' ' + pick(r, pool);
+      if (names.has(name)) continue;
+      names.add(name);
+      codes.set(e, list.length * F);
+      const id = 'c' + String(list.length + 1).padStart(4, '0');
+      list.push({ id, n: list.length, name, fun: pick(r, FUNS), bg: CARD_BG[Math.floor(r() * CARD_BG.length)], t });
+    }
+    return list;
+  }
+  const CHARS = generate();
+  const byId = {}; CHARS.forEach(c => { byId[c.id] = c; });
+
+  /* ---------- câu hỏi ---------- */
+  const lenOf = t => STYLES[t.hs].len;
+  const GROUPS = [
+    { id: 'p', name: '🙂 Người' }, { id: 'h', name: '💇 Tóc' }, { id: 'f', name: '👀 Mặt' }, { id: 'a', name: '🎀 Phụ kiện' }, { id: 's', name: '👕 Áo' },
+  ];
+  const QUESTIONS = [
+    { id: 'female', grp: 'p', text: 'Là nữ?', f: t => t.g === 'f' },
+    { id: 'male', grp: 'p', text: 'Là nam?', f: t => t.g === 'm' },
+    { id: 'darkskin', grp: 'p', text: 'Da ngăm?', f: t => t.skin >= 2 },
+    { id: 'lightskin', grp: 'p', text: 'Da trắng hồng?', f: t => t.skin === 0 },
+    ...Object.keys(HC_NAME).map(k => ({ id: 'hc_' + k, grp: 'h', text: `Tóc ${HC_NAME[k]}?`, f: t => t.hc === k, dot: HAIR[k] })),
+    { id: 'bald', grp: 'h', text: 'Hói đầu?', f: t => lenOf(t) === 'bald' },
+    { id: 'short', grp: 'h', text: 'Tóc ngắn?', f: t => lenOf(t) === 'short' },
+    { id: 'long', grp: 'h', text: 'Tóc dài thả xõa?', f: t => lenOf(t) === 'long' },
+    { id: 'tied', grp: 'h', text: 'Buộc / búi tóc?', f: t => lenOf(t) === 'tied' },
+    { id: 'curly', grp: 'h', text: 'Tóc xoăn?', f: t => !!STYLES[t.hs].curly },
+    { id: 'spiky', grp: 'h', text: 'Tóc dựng đứng?', f: t => t.hs === 'spiky' },
+    { id: 'bangs', grp: 'h', text: 'Có tóc mái bằng?', f: t => t.bangs },
+    { id: 'glasses', grp: 'f', text: 'Đeo kính?', f: t => t.gl !== 'none' },
+    { id: 'sun', grp: 'f', text: 'Đeo kính râm?', f: t => t.gl === 'sun' },
+    { id: 'eye_blue', grp: 'f', text: 'Mắt xanh dương?', f: t => t.eye === 'blue', dot: EYE.blue },
+    { id: 'eye_green', grp: 'f', text: 'Mắt xanh lá?', f: t => t.eye === 'green', dot: EYE.green },
+    { id: 'eye_brown', grp: 'f', text: 'Mắt nâu?', f: t => t.eye === 'brown', dot: EYE.brown },
+    { id: 'facehair', grp: 'f', text: 'Có râu?', f: t => t.fh !== 'none' },
+    { id: 'beard', grp: 'f', text: 'Có râu quai nón?', f: t => t.fh === 'beard' },
+    { id: 'freckles', grp: 'f', text: 'Có tàn nhang?', f: t => t.frk },
+    { id: 'grin', grp: 'f', text: 'Đang cười há miệng?', f: t => t.mouth === 'grin' },
+    { id: 'tongue', grp: 'f', text: 'Đang lè lưỡi?', f: t => t.mouth === 'tongue' },
+    { id: 'omouth', grp: 'f', text: 'Miệng chữ O?', f: t => t.mouth === 'o' },
+    { id: 'hat', grp: 'a', text: 'Đội mũ (lưỡi trai / len)?', f: t => t.head === 'cap' || t.head === 'beanie' },
+    { id: 'cap', grp: 'a', text: 'Đội mũ lưỡi trai?', f: t => t.head === 'cap' },
+    { id: 'bow', grp: 'a', text: 'Đeo nơ?', f: t => t.head === 'bow' },
+    { id: 'cat', grp: 'a', text: 'Có tai mèo?', f: t => t.head === 'cat' },
+    { id: 'crown', grp: 'a', text: 'Đội vương miện?', f: t => t.head === 'crown' },
+    { id: 'phones', grp: 'a', text: 'Đeo tai nghe?', f: t => t.head === 'phones' },
+    { id: 'earring', grp: 'a', text: 'Đeo bông tai?', f: t => t.ear },
+    { id: 'nohead', grp: 'a', text: 'Trên đầu không có gì?', f: t => t.head === 'none' },
+    ...Object.keys(SHIRT_NAME).map(k => ({ id: 'sh_' + k, grp: 's', text: `Áo ${SHIRT_NAME[k]}?`, f: t => t.shirt === k, dot: SHIRT[k] })),
+  ];
+  const Q = {}; QUESTIONS.forEach(q => { Q[q.id] = q; });
+  const answer = (qid, cid) => !!(Q[qid] && byId[cid] && Q[qid].f(byId[cid].t));
+  // những nhân vật trên bàn còn khớp với mọi câu hỏi + trả lời đã có
+  const remaining = (board, hist) => board.filter(id => hist.every(h => answer(h.q, id) === h.a));
+
+  /* ---------- chọn bàn chơi ---------- */
+  const KEY_Q = ['female', 'glasses', 'hat', 'long', 'short', 'tied', 'darkskin', 'facehair', 'curly', 'earring', 'bangs', 'grin'];
+  function boardScore(ids) {
+    const n = ids.length; let s = 0;
+    for (const q of KEY_Q) { const c = ids.filter(id => answer(q, id)).length; if (c === 0 || c === n) s -= 6; else s += Math.min(c, n - c) / n; }
+    return s;
+  }
+  // seen: id đã gặp gần đây (ưu tiên nhân vật mới), r: hàm ngẫu nhiên
+  function pickBoard(n = 24, seen = [], r = Math.random) {
+    const seenSet = new Set(seen);
+    let pool = CHARS.filter(c => !seenSet.has(c.id)).map(c => c.id);
+    if (pool.length < n * 3) pool = CHARS.map(c => c.id);
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 30; k++) {
+      const p = pool.slice(), ids = [];
+      for (let i = 0; i < n; i++) { const j = i + Math.floor(r() * (p.length - i)); [p[i], p[j]] = [p[j], p[i]]; ids.push(p[i]); }
+      const sc = boardScore(ids);
+      if (sc > bs) { bs = sc; best = ids; }
+    }
+    return best;
+  }
+
+  /* ---------- máy chơi ----------
+   * level 'easy' | 'hard'. hist: câu máy đã hỏi [{q, a}]. Trả về {t:'ask', q} hoặc {t:'guess', id}.
+   * oppLeft: số thẻ đối thủ còn lại (để máy biết lúc nào nên liều đoán).
+   */
+  function botChoose(board, hist, level = 'hard', oppLeft = 99, r = Math.random) {
+    const cand = remaining(board, hist);
+    if (cand.length <= 1) return { t: 'guess', id: cand[0] || board[0] };
+    const asked = new Set(hist.map(h => h.q));
+    const scored = QUESTIONS.filter(q => !asked.has(q.id)).map(q => {
+      const y = cand.filter(id => answer(q.id, id)).length;
+      return { q: q.id, s: Math.min(y, cand.length - y) };
+    }).filter(x => x.s > 0);
+    if (!scored.length) return { t: 'guess', id: pick(r, cand) };
+    if (level === 'easy') {
+      if (cand.length <= 3 && r() < .35) return { t: 'guess', id: pick(r, cand) };
+      if (r() < .6) return { t: 'ask', q: pick(r, scored).q };
+    } else if (cand.length === 2 && oppLeft <= 2) return { t: 'guess', id: pick(r, cand) };
+    const top = Math.max(...scored.map(x => x.s));
+    return { t: 'ask', q: pick(r, scored.filter(x => x.s === top)).q };
+  }
+
+  /* ---------- vẽ chibi (SVG) ---------- */
+  function hairBack(t, H, D) {
+    const s = t.hs;
+    if (s === 'long') return `<path d="M15 96 C7 62 9 26 30 17 C42 12 58 12 70 17 C91 26 93 62 85 96 Q68 100 50 99 Q32 100 15 96Z" fill="${H}"/><path d="M24 92 Q20 70 22 50 M76 92 Q80 70 78 50" stroke="${D}" stroke-width="1.6" fill="none" opacity=".5"/>`;
+    if (s === 'curlylong') {
+      let c = '';
+      [[16, 40], [12, 54], [13, 68], [16, 82], [22, 93], [84, 40], [88, 54], [87, 68], [84, 82], [78, 93], [30, 20], [50, 14], [70, 20]].forEach(([x, y]) => { c += `<circle cx="${x}" cy="${y}" r="11" fill="${H}"/>`; });
+      return c + `<path d="M18 92 C12 60 14 30 32 20 L68 20 C86 30 88 60 82 92Z" fill="${H}"/>`;
+    }
+    if (s === 'longm') return `<path d="M16 80 C9 52 12 25 31 17 C43 12 57 12 69 17 C88 25 91 52 84 80 Q78 84 72 80 L28 80 Q22 84 16 80Z" fill="${H}"/>`;
+    if (s === 'bob' || s === 'curlybob') return `<path d="M14 70 C10 32 28 14 50 14 C72 14 90 32 86 70 Q86 77 78 77 L22 77 Q14 77 14 70Z" fill="${H}"/>`;
+    if (s === 'pony') return `<path d="M74 26 C92 30 98 52 92 74 C89 86 80 92 74 86 C82 74 84 56 74 40Z" fill="${H}"/><path d="M80 44 C86 56 86 70 80 80" stroke="${D}" stroke-width="1.5" fill="none" opacity=".5"/>`;
+    if (s === 'twin') return `<path d="M22 34 C6 40 2 62 8 82 C10 90 18 92 20 84 C16 70 18 54 26 44Z" fill="${H}"/><path d="M78 34 C94 40 98 62 92 82 C90 90 82 92 80 84 C84 70 82 54 74 44Z" fill="${H}"/>`;
+    return '';
+  }
+  function hairFront(t, H, D) {
+    const s = t.hs, b = t.bangs;
+    const fringeSide = `<path d="M19 50 C17 28 32 16 50 16 C68 16 83 28 81 50 Q79 40 72 34 Q58 42 34 38 Q24 40 19 50Z" fill="${H}"/>`;
+    const fringeBangs = `<path d="M19 54 C16 28 32 15 50 15 C68 15 84 28 81 54 Q80 46 77 43 Q72 46 68 42 Q63 46 58 42 Q53 46 48 42 Q43 46 38 42 Q33 46 28 42 Q24 46 21 44 Q19 48 19 54Z" fill="${H}"/>`;
+    const sideLocks = (y) => `<path d="M19 46 Q14 ${y - 20} 17 ${y} L24 ${y - 2} Q22 ${y - 22} 24 46Z" fill="${H}"/><path d="M81 46 Q86 ${y - 20} 83 ${y} L76 ${y - 2} Q78 ${y - 22} 76 46Z" fill="${H}"/>`;
+    switch (s) {
+      case 'short': return `<path d="M19 56 C16 28 32 15 50 15 C68 15 84 28 81 56 L78 56 Q78 44 74 40 Q66 34 56 39 Q48 32 40 38 Q30 34 24 42 Q22 48 22 56Z" fill="${H}"/>`;
+      case 'spiky': return `<path d="M19 54 C17 36 22 26 28 22 L24 8 L36 17 L40 3 L48 14 L56 2 L61 15 L72 6 L71 20 L83 16 C84 30 83 44 81 54 L78 54 Q77 44 72 40 Q60 36 50 40 Q38 36 28 40 Q23 44 22 54Z" fill="${H}"/>`;
+      case 'curly': {
+        let c = ''; [[22, 40], [26, 28], [36, 20], [50, 17], [64, 20], [74, 28], [78, 40], [31, 36], [42, 31], [58, 31], [69, 36]].forEach(([x, y]) => { c += `<circle cx="${x}" cy="${y}" r="8.5" fill="${H}"/>`; });
+        return c + `<path d="M18.5 54 Q17 44 20 40 L24 50Z M81.5 54 Q83 44 80 40 L76 50Z" fill="${H}"/>`;
+      }
+      case 'mop': return `<path d="M17 60 C13 26 32 13 50 13 C68 13 87 26 83 60 L79 60 Q79 50 76 47 L24 47 Q21 50 21 60Z" fill="${H}"/><path d="M24 47 Q30 51 36 47 Q42 51 48 47 Q54 51 60 47 Q66 51 72 47 Q74 49 76 47" fill="${H}"/>`;
+      case 'longm': return fringeSide + sideLocks(78);
+      case 'topknot': return `<circle cx="50" cy="12" r="8" fill="${H}"/><rect x="45" y="17" width="10" height="4" rx="2" fill="${D}"/><path d="M19 54 C16 30 32 18 50 18 C68 18 84 30 81 54 L78 54 Q78 42 72 37 Q60 32 50 34 Q38 32 28 37 Q22 42 22 54Z" fill="${H}"/>`;
+      case 'bald': return `<ellipse cx="40" cy="30" rx="8" ry="4" fill="#fff" opacity=".35" transform="rotate(-20 40 30)"/><path d="M19 52 Q19 46 21 44 L23 56Z M81 52 Q81 46 79 44 L77 56Z" fill="#b7b0a8" opacity=".7"/>`;
+      case 'bob': return (b ? fringeBangs : fringeSide) + sideLocks(74);
+      case 'curlybob': {
+        let c = ''; [[16, 50], [15, 64], [20, 74], [84, 50], [85, 64], [80, 74], [24, 30], [36, 20], [50, 17], [64, 20], [76, 30], [30, 38], [44, 32], [58, 33], [70, 38]].forEach(([x, y]) => { c += `<circle cx="${x}" cy="${y}" r="8" fill="${H}"/>`; });
+        return c;
+      }
+      case 'pixie': return `<path d="M19 56 C15 28 32 14 52 14 C70 14 85 28 81 52 Q78 40 70 36 Q56 46 30 44 Q24 46 22 56Z" fill="${H}"/>`;
+      case 'long': return (b ? fringeBangs : fringeSide) + sideLocks(90);
+      case 'curlylong': {
+        let c = ''; [[24, 32], [36, 22], [50, 19], [64, 22], [76, 32], [30, 40], [44, 34], [58, 34], [70, 40], [18, 50], [82, 50]].forEach(([x, y]) => { c += `<circle cx="${x}" cy="${y}" r="8" fill="${H}"/>`; });
+        return c + sideLocks(88);
+      }
+      case 'pony': return (b ? fringeBangs : fringeSide) + `<circle cx="76" cy="30" r="3.4" fill="#ff4d8d"/>`;
+      case 'twin': return (b ? fringeBangs : fringeSide) + `<circle cx="22" cy="38" r="3.4" fill="#ff4d8d"/><circle cx="78" cy="38" r="3.4" fill="#ff4d8d"/>`;
+      case 'bun': return `<circle cx="50" cy="12" r="10.5" fill="${H}"/><path d="M42 10 Q50 4 58 10" stroke="${D}" stroke-width="1.4" fill="none" opacity=".6"/>` + (b ? fringeBangs : fringeSide);
+    }
+    return '';
+  }
+  function headwear(t, H) {
+    switch (t.head) {
+      case 'cap': return `<path d="M18 44 C17 22 32 12 50 12 C68 12 83 22 82 44Z" fill="#ff5c9a"/><path d="M18 44 Q50 36 82 44 Q86 46 84 49 Q50 41 16 49 Q14 46 18 44Z" fill="#d63384"/><circle cx="50" cy="13" r="2.4" fill="#d63384"/><path d="M38 26 h24" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/>`;
+      case 'beanie': return `<path d="M18 46 C17 22 32 12 50 12 C68 12 83 22 82 46Z" fill="#5aa9e6"/><rect x="16" y="40" width="68" height="10" rx="5" fill="#3a86c8"/><circle cx="50" cy="9" r="6" fill="#fff"/><path d="M30 20 v18 M40 15 v22 M50 13 v24 M60 15 v22 M70 20 v18" stroke="#3a86c8" stroke-width="1.6" opacity=".45"/>`;
+      case 'bow': return `<g transform="translate(68 22) rotate(18)"><path d="M0 0 L-13 -8 Q-16 0 -13 8Z M0 0 L13 -8 Q16 0 13 8Z" fill="#ff3d7f"/><circle r="3.6" fill="#ff8fb8"/></g>`;
+      case 'cat': { const c = H === 'none' ? '#8a6d5a' : H; return `<path d="M22 30 L20 8 L38 20Z M78 30 L80 8 L62 20Z" fill="${c}"/><path d="M24 25 L23 13 L33 20Z M76 25 L77 13 L67 20Z" fill="#ffb3cf"/>`; }
+      case 'crown': return `<path d="M34 20 L32 6 L41 13 L50 3 L59 13 L68 6 L66 20Z" fill="#ffc83d" stroke="#e39b00" stroke-width="1.2"/><circle cx="50" cy="13" r="2" fill="#ff4d6d"/><circle cx="40" cy="16" r="1.4" fill="#4b9dff"/><circle cx="60" cy="16" r="1.4" fill="#33c26b"/>`;
+      case 'phones': return `<path d="M17 52 C14 18 86 18 83 52" stroke="#3b3550" stroke-width="4.5" fill="none" stroke-linecap="round"/><rect x="11" y="46" width="11" height="17" rx="5" fill="#ff5c9a"/><rect x="78" y="46" width="11" height="17" rx="5" fill="#ff5c9a"/>`;
+    }
+    return '';
+  }
+  const cache = {};
+  function svg(c) {
+    if (typeof c === 'string') c = byId[c];
+    if (!c) return '';
+    if (cache[c.id]) return cache[c.id];
+    const t = c.t, S = SKIN[t.skin], SD = SKIN_D[t.skin];
+    const H = t.hc === 'none' ? 'none' : HAIR[t.hc], HD = t.hc === 'none' ? '#555' : HAIR_D[t.hc];
+    const brow = t.hc === 'none' || t.hc === 'silver' ? '#8d8a93' : HD;
+    const beardC = t.hc === 'none' ? '#5a4a42' : H;
+    const E = EYE[t.eye], SH = SHIRT[t.shirt], SHD = SHIRT_D[t.shirt];
+    let o = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">`;
+    if (t.hc !== 'none') o += hairBack(t, H, HD);
+    // thân + áo
+    o += `<path d="M14 101 C15 89 29 82 50 82 C71 82 85 89 86 101Z" fill="${SH}"/><path d="M41 82.5 Q50 92 59 82.5Z" fill="${S}"/><path d="M38 83 Q50 95 62 83" stroke="${SHD}" stroke-width="2" fill="none"/>`;
+    // tai
+    o += `<ellipse cx="19.5" cy="55" rx="4.6" ry="6.2" fill="${S}"/><ellipse cx="80.5" cy="55" rx="4.6" ry="6.2" fill="${S}"/><ellipse cx="19.5" cy="55" rx="2" ry="3.2" fill="${SD}" opacity=".6"/><ellipse cx="80.5" cy="55" rx="2" ry="3.2" fill="${SD}" opacity=".6"/>`;
+    // mặt
+    o += `<ellipse cx="50" cy="51" rx="31" ry="29.5" fill="${S}"/>`;
+    o += `<ellipse cx="31" cy="64" rx="5.6" ry="3.3" fill="#ff7fa3" opacity=".45"/><ellipse cx="69" cy="64" rx="5.6" ry="3.3" fill="#ff7fa3" opacity=".45"/>`;
+    if (t.frk) o += [[28, 61], [31.5, 59.5], [33, 62.5], [72, 61], [68.5, 59.5], [67, 62.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".95" fill="${SD}"/>`).join('');
+    // lông mày
+    o += `<path d="M32 45 Q38 42 43 45" stroke="${brow}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M57 45 Q62 42 68 45" stroke="${brow}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    // mắt
+    for (const x of [38, 62]) {
+      o += `<ellipse cx="${x}" cy="56" rx="5.4" ry="6.6" fill="${E}"/><ellipse cx="${x}" cy="57" rx="3.1" ry="3.9" fill="#1d1020"/><circle cx="${x - 1.8}" cy="53.4" r="1.9" fill="#fff"/><circle cx="${x + 1.9}" cy="59.2" r=".9" fill="#fff"/>`;
+      if (t.g === 'f') o += x < 50 ? `<path d="M33 51.5 L30.5 49.5 M34.5 50 L33 47.6" stroke="#1d1020" stroke-width="1.3" stroke-linecap="round"/>` : `<path d="M67 51.5 L69.5 49.5 M65.5 50 L67 47.6" stroke="#1d1020" stroke-width="1.3" stroke-linecap="round"/>`;
+    }
+    o += `<ellipse cx="50" cy="63.5" rx="1.4" ry="1" fill="${SD}"/>`;
+    // râu
+    if (t.fh === 'beard') o += `<path d="M20 58 Q22 80 50 81 Q78 80 80 58 Q78 70 68 73 Q58 66 50 67 Q42 66 32 73 Q22 70 20 58Z" fill="${beardC}"/>`;
+    if (t.fh !== 'none') o += `<path d="M50 66.2 Q44 63.4 40 66.8 Q43 68.6 50 67.4 Q57 68.6 60 66.8 Q56 63.4 50 66.2Z" fill="${beardC === H ? HD : beardC}"/>`;
+    // miệng
+    const lip = '#7a2840';
+    if (t.mouth === 'smile') o += `<path d="M45 70 Q50 74 55 70" stroke="${lip}" stroke-width="1.9" fill="none" stroke-linecap="round"/>`;
+    else if (t.mouth === 'grin') o += `<path d="M43.5 69 Q50 79 56.5 69Z" fill="${lip}"/><path d="M46.5 74.4 Q50 72.4 53.5 74.4 Q50 76.6 46.5 74.4Z" fill="#ff7a96"/><path d="M44.5 69.3 L55.5 69.3 L55 70.6 L45 70.6Z" fill="#fff"/>`;
+    else if (t.mouth === 'tongue') o += `<path d="M45 70 Q50 73.5 55 70" stroke="${lip}" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M48 71.5 Q47.6 77 50.6 77 Q53.4 77 52.8 71.3Z" fill="#ff6b8a" stroke="${lip}" stroke-width=".8"/>`;
+    else o += `<ellipse cx="50" cy="71" rx="2.6" ry="3.2" fill="${lip}"/>`;
+    // bông tai
+    if (t.ear) o += `<circle cx="19" cy="62.5" r="2.3" fill="#ffc83d" stroke="#e39b00" stroke-width=".8"/><circle cx="81" cy="62.5" r="2.3" fill="#ffc83d" stroke="#e39b00" stroke-width=".8"/>`;
+    // tóc trước
+    if (t.hc !== 'none' || t.hs === 'bald') o += hairFront(t, H, HD);
+    // kính
+    if (t.gl === 'round') o += `<circle cx="38" cy="56" r="8.6" fill="#fff" fill-opacity=".14" stroke="#3a2a45" stroke-width="1.9"/><circle cx="62" cy="56" r="8.6" fill="#fff" fill-opacity=".14" stroke="#3a2a45" stroke-width="1.9"/><path d="M46.6 55 Q50 52.6 53.4 55" stroke="#3a2a45" stroke-width="1.8" fill="none"/>`;
+    if (t.gl === 'sun') o += `<rect x="28" y="49" width="19.5" height="14" rx="6" fill="#1f1830" fill-opacity=".42" stroke="#1f1830" stroke-width="1.8"/><rect x="52.5" y="49" width="19.5" height="14" rx="6" fill="#1f1830" fill-opacity=".42" stroke="#1f1830" stroke-width="1.8"/><path d="M47.5 53 L52.5 53" stroke="#1f1830" stroke-width="2"/><path d="M31 52 l5 -1.4 M55.5 52 l5 -1.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>`;
+    // đội mũ: chừa lọn tóc hai bên để vẫn thấy màu tóc
+    if ((t.head === 'cap' || t.head === 'beanie') && t.hc !== 'none') o += `<path d="M17 46 Q13 58 19 66 Q22 58 25 50Z M83 46 Q87 58 81 66 Q78 58 75 50Z" fill="${H}"/>`;
+    o += headwear(t, H);
+    o += '</svg>';
+    return (cache[c.id] = o);
+  }
+
+  // mô tả ngắn để hiện khi bấm giữ / xem chi tiết
+  function describe(c) {
+    if (typeof c === 'string') c = byId[c];
+    const t = c.t, len = lenOf(t), bits = [];
+    bits.push(t.g === 'f' ? 'Nữ' : 'Nam');
+    bits.push(len === 'bald' ? 'hói' : `tóc ${HC_NAME[t.hc]} ${len === 'long' ? 'dài' : len === 'tied' ? 'buộc' : 'ngắn'}${STYLES[t.hs].curly ? ' xoăn' : ''}`);
+    if (t.gl !== 'none') bits.push(t.gl === 'sun' ? 'kính râm' : 'đeo kính');
+    if (t.fh !== 'none') bits.push(t.fh === 'beard' ? 'râu quai nón' : 'ria mép');
+    bits.push(`áo ${SHIRT_NAME[t.shirt]}`);
+    return bits.join(', ');
+  }
+
+  window.GW = { CHARS, byId, QUESTIONS, Q, GROUPS, svg, describe, answer, remaining, pickBoard, botChoose, TOTAL, rng };
+})();
+
+;
+/* ===== shop.js ===== */
+/* Tieu Cuu · Cừu 🐑 và Cửa hàng
+ * - Mỗi câu trả lời đúng (Đố vui) hoặc mỗi từ nối đúng (Nối từ) được 2 cừu. Cờ tướng, Cờ cá ngựa chỉ chơi cho vui.
+ * - Dùng cừu mua: đồ ném chọc bạn bè, sticker, khung ảnh đại diện.
+ * - Có tài khoản (kể cả khách) trên Supabase: cừu và đồ lưu trên máy chủ (hàm earn_sheep / buy_item / equip_frame).
+ *   Chưa cấu hình Supabase: lưu trên trình duyệt.
+ */
+(function () {
+  'use strict';
+  let A = null;      // các hàm của app (truyền vào qua Shop.init)
+
+  /* ---------- danh mục ---------- */
+  const CATALOG = [
+    // đồ ném (t_)
+    { id: 't_heart', kind: 'throw', e: '💖', name: 'Thả tim', price: 0, desc: 'Bắn tim bay tới tấp' },
+    { id: 't_banana', kind: 'throw', e: '🍌', name: 'Vỏ chuối', price: 100, desc: 'Trượt chân té cái oạch' },
+    { id: 't_tomato', kind: 'throw', e: '🍅', name: 'Cà chua', price: 100, desc: 'Bẹp! Đỏ lòm cả mặt' },
+    { id: 't_rose', kind: 'throw', e: '🌹', name: 'Hoa hồng', price: 120, desc: 'Cánh hoa rơi lãng mạn' },
+    { id: 't_egg', kind: 'throw', e: '🥚', name: 'Trứng gà', price: 120, desc: 'Lòng đỏ chảy tèm lem' },
+    { id: 't_kiss', kind: 'throw', e: '💋', name: 'Nụ hôn gió', price: 150, desc: 'Dấu son khắp mặt' },
+    { id: 't_slipper', kind: 'throw', e: '🩴', name: 'Dép tổ ong', price: 150, desc: 'Bốp! Nổ đom đóm mắt' },
+    { id: 't_water', kind: 'throw', e: '💦', name: 'Bóng nước', price: 150, desc: 'Ướt như chuột lột' },
+    { id: 't_ghost', kind: 'throw', e: '👻', name: 'Hù ma', price: 180, desc: 'Giật mình run lẩy bẩy' },
+    { id: 't_hammer', kind: 'throw', e: '🔨', name: 'Búa hơi', price: 200, desc: 'Cốc đầu bẹp dí' },
+    { id: 't_cake', kind: 'throw', e: '🎂', name: 'Bánh kem', price: 200, desc: 'Úp nguyên cái bánh vào mặt' },
+    { id: 't_firework', kind: 'throw', e: '🎆', name: 'Pháo hoa', price: 250, desc: 'Nổ tung chúc mừng' },
+    // sticker (s_)
+    { id: 's_hi', kind: 'sticker', e: '👋', name: 'Chào cả nhà', price: 0 },
+    { id: 's_haha', kind: 'sticker', e: '😂', name: 'Haha', price: 0 },
+    { id: 's_ga', kind: 'sticker', e: '🐔', name: 'Ní gà quá', price: 100 },
+    { id: 's_ez', kind: 'sticker', e: '😎', name: 'Dễ ợt', price: 100 },
+    { id: 's_fire', kind: 'sticker', e: '🔥', name: 'Cháy quá fen', price: 100 },
+    { id: 's_cry', kind: 'sticker', e: '😭', name: 'Cứu tui', price: 100 },
+    { id: 's_clown', kind: 'sticker', e: '🤡', name: 'Hề thật sự', price: 120 },
+    { id: 's_pray', kind: 'sticker', e: '🙏', name: 'Tha cho em', price: 120 },
+    { id: 's_shock', kind: 'sticker', e: '🤯', name: 'Sốc chưa', price: 120 },
+    { id: 's_wait', kind: 'sticker', e: '😤', name: 'Đợi đấy', price: 120 },
+    { id: 's_via', kind: 'sticker', e: '🍀', name: 'Xin vía', price: 150 },
+    { id: 's_quiet', kind: 'sticker', e: '🤫', name: 'Im lặng là vàng', price: 150 },
+    { id: 's_salute', kind: 'sticker', e: '🫡', name: 'Bái phục', price: 150 },
+    { id: 's_sheep', kind: 'sticker', e: '🐑', name: 'Giàu cừu rồi', price: 200 },
+    // khung đại diện (f_)
+    { id: 'f_candy', kind: 'frame', e: '🍬', name: 'Kẹo hồng', price: 150 },
+    { id: 'f_mint', kind: 'frame', e: '🌿', name: 'Bạc hà', price: 150 },
+    { id: 'f_sakura', kind: 'frame', e: '🌸', name: 'Hoa anh đào', price: 200 },
+    { id: 'f_ice', kind: 'frame', e: '❄️', name: 'Băng giá', price: 250 },
+    { id: 'f_neon', kind: 'frame', e: '💜', name: 'Neon tím', price: 300 },
+    { id: 'f_fire', kind: 'frame', e: '🔥', name: 'Rực lửa', price: 300 },
+    { id: 'f_rainbow', kind: 'frame', e: '🌈', name: 'Cầu vồng xoay', price: 350 },
+    { id: 'f_wool', kind: 'frame', e: '🐑', name: 'Lông cừu', price: 400 },
+    { id: 'f_angel', kind: 'frame', e: '😇', name: 'Thiên thần', price: 450 },
+    { id: 'f_crown', kind: 'frame', e: '👑', name: 'Vương miện vàng', price: 500 },
+  ];
+  const BY_ID = Object.fromEntries(CATALOG.map(i => [i.id, i]));
+  const EARN_PER_CORRECT = 2;
+
+  /* ---------- ví cừu ---------- */
+  const Wallet = {
+    sheep: 0, items: new Set(), frame: '', pending: 0, flushT: 0, loaded: false,
+    key() { return 'hp_wallet_' + ((A.Auth.user && A.Auth.user.id) || 'x'); },
+    owns(id) { const it = BY_ID[id]; return !!it && (it.price === 0 || this.items.has(id)); },
+    async load() {
+      this.loaded = false; this.pending = 0;
+      const u = A.Auth.user; if (!u) return;
+      if (A.ONLINE) {
+        try {
+          const { data } = await A.Auth.sb.from('profiles').select('sheep,items,frame').eq('id', u.id).maybeSingle();
+          if (data) { this.sheep = data.sheep || 0; this.items = new Set(data.items || []); this.frame = data.frame || ''; }
+        } catch (e) { console.warn('Không tải được ví cừu', e); }
+      } else {
+        const w = A.store.get(this.key(), { sheep: 0, items: [], frame: '' });
+        this.sheep = w.sheep; this.items = new Set(w.items); this.frame = w.frame || '';
+      }
+      u.frame = this.frame;
+      this.loaded = true; this.ui();
+    },
+    saveLocal() { if (!A.ONLINE) A.store.set(this.key(), { sheep: this.sheep, items: [...this.items], frame: this.frame }); },
+    // cộng cừu (hiện ngay, gửi lên máy chủ theo đợt)
+    earn(n = EARN_PER_CORRECT, anchor) {
+      if (!A.Auth.user || n <= 0) return;
+      this.sheep += n; this.ui(true);
+      FX.plus(n, anchor);
+      if (!A.ONLINE) return this.saveLocal();
+      this.pending += n;
+      clearTimeout(this.flushT); this.flushT = setTimeout(() => this.flush(), 2500);
+    },
+    async flush() {
+      clearTimeout(this.flushT);
+      if (!A.ONLINE || !this.pending) return;
+      const n = this.pending; this.pending = 0;
+      try {
+        const { data, error } = await A.Auth.sb.rpc('earn_sheep', { p_n: n });
+        if (error) throw error;
+        if (typeof data === 'number') { this.sheep = data + this.pending; this.ui(); }
+      } catch (e) { console.warn('Chưa lưu được cừu (đã chạy schema.sql mới chưa?)', e); }
+    },
+    async buy(id) {
+      const it = BY_ID[id]; if (!it || this.owns(id)) return false;
+      if (this.sheep < it.price) { A.toast(`Cần ${it.price} 🐑, bạn còn thiếu ${it.price - this.sheep} 🐑. Trả lời đúng để kiếm thêm nha!`, 3200); return false; }
+      if (A.ONLINE) {
+        await this.flush();
+        const { data, error } = await A.Auth.sb.rpc('buy_item', { p_item: id });
+        if (error) { A.toast(/đủ|enough/i.test(error.message) ? 'Không đủ cừu' : 'Chưa mua được: ' + error.message, 3500); return false; }
+        this.sheep = typeof data === 'number' ? data : this.sheep - it.price;
+      } else this.sheep -= it.price;
+      this.items.add(id); this.saveLocal(); this.ui();
+      return true;
+    },
+    async equip(id) {
+      if (id && (!BY_ID[id] || BY_ID[id].kind !== 'frame' || !this.owns(id))) return;
+      if (A.ONLINE) {
+        const { error } = await A.Auth.sb.rpc('equip_frame', { p_item: id || '' });
+        if (error) { A.toast('Chưa đổi được khung: ' + error.message, 3500); return; }
+      }
+      this.frame = id || ''; this.saveLocal();
+      if (A.Auth.user) A.Auth.user.frame = this.frame;
+      A.onFrameChange && A.onFrameChange();
+    },
+    ui(bump) {
+      const el = document.getElementById('sheepCount'); if (!el) return;
+      el.textContent = this.sheep.toLocaleString('vi-VN');
+      if (bump) { const b = el.closest('.sheep-btn'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    },
+  };
+
+  /* ---------- khung ảnh đại diện ---------- */
+  const frameClass = f => (f && BY_ID[f] && BY_ID[f].kind === 'frame') ? 'fr ' + f.replace('_', '-') : '';
+
+  /* ---------- hiệu ứng ---------- */
+  const FX = {
+    // lớp hiệu ứng: nằm trong hộp thoại đang mở (nếu có) để không bị che
+    layer() {
+      const dlg = [...document.querySelectorAll('dialog[open]')].pop();
+      const host = dlg || document.body;
+      let l = host.querySelector(':scope > .fx-layer');
+      if (!l) { l = document.createElement('div'); l.className = 'fx-layer'; host.appendChild(l); }
+      return l;
+    },
+    // tìm ảnh đại diện của người chơi đang hiện trên màn hình
+    avatarEl(pid, scope) {
+      const list = [...(scope || document).querySelectorAll(`[data-pid="${CSS.escape(pid)}"]`)];
+      return list.find(e => e.offsetParent !== null && e.getBoundingClientRect().width > 0) || null;
+    },
+    center(el) {
+      if (!el) return { x: innerWidth / 2, y: innerHeight - 60 };
+      const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    },
+    plus(n, anchor) {
+      const btn = document.querySelector('.sheep-btn');
+      const p = this.center(anchor || btn);
+      const d = document.createElement('div'); d.className = 'fx-plus'; d.textContent = `+${n} 🐑`;
+      d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+      this.layer().appendChild(d); setTimeout(() => d.remove(), 1300);
+    },
+    // ném một món từ người `from` sang người `to`
+    throwItem(itemId, fromPid, toPid, scope) {
+      const it = BY_ID[itemId]; if (!it) return;
+      const fromEl = this.avatarEl(fromPid, scope), toEl = this.avatarEl(toPid, scope);
+      if (!toEl) return;
+      const a = this.center(fromEl), b = this.center(toEl);
+      const L = this.layer();
+      const p = document.createElement('div'); p.className = 'fx-proj'; p.textContent = it.e;
+      L.appendChild(p);
+      const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), lift = Math.min(160, 60 + dist * 0.35);
+      const spin = itemId === 't_heart' || itemId === 't_kiss' || itemId === 't_rose' ? 30 : 720;
+      const dur = Math.min(900, 480 + dist * 0.6);
+      const frames = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12, x = a.x + dx * t, y = a.y + dy * t - Math.sin(Math.PI * t) * lift;
+        frames.push({ transform: `translate(${x}px, ${y}px) translate(-50%,-50%) rotate(${spin * t}deg) scale(${1 + Math.sin(Math.PI * t) * 0.5})` });
+      }
+      const anim = p.animate(frames, { duration: dur, easing: 'cubic-bezier(.3,.1,.6,1)' });
+      A.Sfx && A.Sfx.tone([660, 880], .05, 'sine', .03);
+      anim.onfinish = () => { p.remove(); this.impact(itemId, toEl, b); };
+    },
+    impact(itemId, el, at) {
+      const L = this.layer();
+      const box = el.getBoundingClientRect(), size = Math.max(44, box.width);
+      const wrap = document.createElement('div'); wrap.className = 'fx-hit hit-' + itemId.slice(2);
+      wrap.style.left = at.x + 'px'; wrap.style.top = at.y + 'px'; wrap.style.setProperty('--s', size + 'px');
+      const bits = n => Array.from({ length: n }, (_, i) => `<i style="--i:${i};--n:${n};--r:${(Math.random() * 2 - 1).toFixed(2)}"></i>`).join('');
+      const S = {
+        heart: () => `<b class="big">💖</b>${bits(10).replace(/<i /g, '<i data-e="💕" ')}`,
+        banana: () => `<b class="big">🍌</b><span class="txt">Oạch!</span>`,
+        tomato: () => `<b class="splat red"></b>${bits(8)}<span class="txt">Bẹp!</span>`,
+        rose: () => `${bits(12).replace(/<i /g, '<i data-e="🌸" ')}<b class="big">🌹</b>`,
+        egg: () => `<b class="splat yolk"></b><b class="big shell">🥚</b>${bits(6)}`,
+        kiss: () => `${'<b class="lip">💋</b>'.repeat(4)}`,
+        slipper: () => `<b class="big">🩴</b>${bits(6).replace(/<i /g, '<i data-e="⭐" ')}<span class="txt">Bốp!</span>`,
+        water: () => `<b class="splat blue"></b>${bits(12).replace(/<i /g, '<i data-e="💧" ')}<span class="txt">Ướt!</span>`,
+        ghost: () => `<b class="big ghost">👻</b><span class="txt">Hù!</span>`,
+        hammer: () => `<b class="big hammer">🔨</b>${bits(6).replace(/<i /g, '<i data-e="💫" ')}<span class="txt">Cốc!</span>`,
+        cake: () => `<b class="splat cream"></b><b class="big">🎂</b>${bits(8)}`,
+        firework: () => `${bits(16).replace(/<i /g, '<i data-e="✨" ')}<b class="big">🎆</b><span class="txt">Bùm!</span>`,
+      };
+      wrap.innerHTML = (S[itemId.slice(2)] || S.heart)();
+      L.appendChild(wrap);
+      // người bị ném rung lắc
+      const tgt = el.closest('li, .xq-bar, .ld-seat, .slot') || el;
+      const cls = { banana: 'fx-slip', hammer: 'fx-squash', ghost: 'fx-shiver', water: 'fx-shiver' }[itemId.slice(2)] || 'fx-shake';
+      tgt.classList.remove('fx-slip', 'fx-squash', 'fx-shiver', 'fx-shake'); void tgt.offsetWidth; tgt.classList.add(cls);
+      setTimeout(() => tgt.classList.remove(cls), 900);
+      const snd = { tomato: [180, 120], egg: [500, 300], slipper: [220, 140], hammer: [900, 300], water: [400, 600, 300], firework: [300, 600, 900, 1200], heart: [880, 1175], kiss: [700, 1000], ghost: [200, 150, 100], banana: [500, 250], cake: [260, 200], rose: [660, 990] }[itemId.slice(2)];
+      if (snd && A.Sfx) A.Sfx.tone(snd, .09, itemId === 't_hammer' || itemId === 't_slipper' ? 'square' : 'triangle', .07);
+      setTimeout(() => wrap.classList.add('out'), 1500);
+      setTimeout(() => wrap.remove(), 2100);
+    },
+    stickerHtml(id) {
+      const it = BY_ID[id]; if (!it) return '';
+      return `<span class="stk"><span class="e">${it.e}</span><b>${A.esc(it.name)}</b></span>`;
+    },
+    // sticker bay lên từ ảnh đại diện của người gửi
+    stickerPop(id, fromPid) {
+      const it = BY_ID[id]; if (!it) return;
+      const el = this.avatarEl(fromPid); const p = this.center(el);
+      const d = document.createElement('div'); d.className = 'fx-sticker'; d.innerHTML = this.stickerHtml(id);
+      d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+      this.layer().appendChild(d);
+      A.Sfx && A.Sfx.tone([523, 784], .07, 'triangle', .05);
+      setTimeout(() => d.remove(), 2600);
+    },
+  };
+
+  /* ---------- bảng chọn nhanh (ném / sticker) ---------- */
+  const Pop = {
+    el: null,
+    close() { if (this.el) { this.el.remove(); this.el = null; document.removeEventListener('pointerdown', this.onDoc, true); } },
+    open(anchor, title, items, onPick, emptyText) {
+      this.close();
+      const d = document.createElement('div'); d.className = 'fx-pop';
+      d.innerHTML = `<div class="fx-pop-head"><b>${A.esc(title)}</b><button class="close" data-x>✕</button></div>
+        <div class="fx-pop-grid">${items.map(i => `<button data-id="${i.id}" title="${A.esc(i.name)}"><span>${i.e}</span><small>${A.esc(i.name)}</small></button>`).join('')}</div>
+        <button class="btn btn-ghost sm wide" data-shop>🛒 Mua thêm ở cửa hàng</button>`;
+      document.body.appendChild(d); this.el = d;
+      const r = anchor.getBoundingClientRect(), w = Math.min(300, innerWidth - 16);
+      d.style.width = w + 'px';
+      let x = r.left + r.width / 2 - w / 2; x = Math.max(8, Math.min(innerWidth - w - 8, x));
+      const h = d.offsetHeight; let y = r.bottom + 8; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 8);
+      d.style.left = x + 'px'; d.style.top = y + 'px';
+      d.querySelector('[data-x]').onclick = () => this.close();
+      d.querySelector('[data-shop]').onclick = () => { this.close(); Shop.open(items[0] ? items[0].kind : 'throw'); };
+      d.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { this.close(); onPick(b.dataset.id); });
+      if (!items.length) d.querySelector('.fx-pop-grid').innerHTML = `<p class="muted small center">${emptyText || 'Chưa có món nào'}</p>`;
+      this.onDoc = e => { if (this.el && !this.el.contains(e.target)) this.close(); };
+      setTimeout(() => document.addEventListener('pointerdown', this.onDoc, true), 0);
+    },
+  };
+
+  /* ---------- cửa hàng ---------- */
+  const Shop = {
+    CATALOG, BY_ID, Wallet, FX, Pop, frameClass, EARN_PER_CORRECT,
+    tab: 'throw', lastThrow: 0,
+    init(api) {
+      A = api;
+      document.querySelectorAll('#shopTabs button').forEach(b => b.onclick = () => { this.tab = b.dataset.tab; this.render(); });
+    },
+    open(tab) {
+      if (tab) this.tab = tab;
+      A.openModal('#dlgShop'); this.render();
+      if (A.Auth.user && !Wallet.loaded) Wallet.load().then(() => this.render());
+    },
+    render() {
+      document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === this.tab));
+      document.getElementById('shopSheep').textContent = Wallet.sheep.toLocaleString('vi-VN');
+      const u = A.Auth.user;
+      document.getElementById('shopMe').innerHTML = `<span class="av big ${frameClass(Wallet.frame)}">${A.esc(u ? A.avatarOf(u) : '🙂')}</span>`;
+      const list = CATALOG.filter(i => i.kind === this.tab);
+      const hint = { throw: 'Trong phòng chơi online, bấm vào ảnh đại diện của bạn bè để ném. Mua 1 lần, ném thoải mái.',
+        sticker: 'Bấm nút 😀 cạnh ô chat trong phòng để gửi sticker. Sticker bay lên từ ảnh đại diện của bạn.',
+        frame: 'Khung hiện quanh ảnh đại diện của bạn trong phòng chơi, bảng xếp hạng và hồ sơ.' }[this.tab];
+      document.getElementById('shopHint').textContent = hint;
+      document.getElementById('shopGrid').innerHTML = list.map(i => {
+        const own = Wallet.owns(i.id), on = i.kind === 'frame' && Wallet.frame === i.id;
+        const look = i.kind === 'frame' ? `<span class="av ${frameClass(i.id)}">${A.esc(u ? A.avatarOf(u) : '🐱')}</span>`
+          : i.kind === 'sticker' ? FX.stickerHtml(i.id) : `<span class="shop-e">${i.e}</span>`;
+        const btn = i.kind === 'frame' && own ? `<button class="btn ${on ? 'btn-ghost' : 'btn-green'} sm" data-equip="${i.id}">${on ? 'Đang dùng · Gỡ' : 'Dùng'}</button>`
+          : own ? `<span class="owned">✓ Đã có</span>`
+          : `<button class="btn btn-accent sm" data-buy="${i.id}" ${Wallet.sheep < i.price ? 'data-poor' : ''}>${i.price} 🐑</button>`;
+        return `<div class="shop-item ${own ? 'own' : ''} ${on ? 'on' : ''}">
+          <div class="look" ${i.kind !== 'frame' ? `data-try="${i.id}"` : ''}>${look}</div>
+          <b>${A.esc(i.name)}</b>${i.desc ? `<small>${A.esc(i.desc)}</small>` : ''}
+          ${i.kind === 'throw' ? `<button class="link" data-try="${i.id}">Xem thử</button>` : ''}
+          ${btn}</div>`;
+      }).join('');
+      const grid = document.getElementById('shopGrid');
+      grid.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
+        const it = BY_ID[b.dataset.buy];
+        if (Wallet.sheep < it.price) {   // báo ngay tại món đồ (thông báo nổi bị hộp cửa hàng che mất)
+          const card = b.closest('.shop-item'); let note = card.querySelector('.poor-note');
+          if (!note) { note = document.createElement('small'); note.className = 'poor-note'; card.appendChild(note); }
+          note.textContent = `Không đủ cừu · thiếu ${it.price - Wallet.sheep} 🐑`;
+          b.textContent = 'Không đủ 🐑'; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+          A.Sfx && A.Sfx.bad && A.Sfx.bad();
+          clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = `${it.price} 🐑`; b.classList.remove('shake'); note.remove(); }, 2600);
+          return;
+        }
+        if (!confirm(`Mua "${it.name}" với giá ${it.price} 🐑?`)) return;
+        b.disabled = true;
+        if (await Wallet.buy(it.id)) { A.Sfx && A.Sfx.tone([523, 659, 784, 1046], .1, 'triangle', .07); A.toast(`Đã mua ${it.e} ${it.name}!`); if (it.kind === 'frame') await Wallet.equip(it.id); }
+        this.render();
+      });
+      grid.querySelectorAll('[data-equip]').forEach(b => b.onclick = async () => { const id = b.dataset.equip; await Wallet.equip(Wallet.frame === id ? '' : id); this.render(); });
+      grid.querySelectorAll('[data-try]').forEach(b => b.onclick = () => this.preview(b.dataset.try));
+    },
+    preview(id) {
+      const it = BY_ID[id]; if (!it) return;
+      const st = document.getElementById('shopStage');
+      if (it.kind === 'sticker') { FX.stickerPop(id, '__shopme'); return; }
+      FX.throwItem(id, '__shopfrom', '__shopme', st.closest('dialog'));
+    },
+    // ném vào người chơi khác (gọi từ app khi bấm ảnh đại diện)
+    throwMenu(anchor, toName, onPick) {
+      const owned = CATALOG.filter(i => i.kind === 'throw' && Wallet.owns(i.id));
+      Pop.open(anchor, `Ném gì vào ${toName}?`, owned, id => {
+        const now = Date.now();
+        if (now - this.lastThrow < 1500) return A.toast('Từ từ thôi ní, ném chậm lại xíu 😆');
+        this.lastThrow = now; onPick(id);
+      });
+    },
+    stickerMenu(anchor, onPick) {
+      const owned = CATALOG.filter(i => i.kind === 'sticker' && Wallet.owns(i.id));
+      Pop.open(anchor, 'Gửi sticker', owned, id => {
+        const now = Date.now();
+        if (now - this.lastThrow < 1200) return A.toast('Gửi chậm lại xíu nha 😆');
+        this.lastThrow = now; onPick(id);
+      });
+    },
+  };
+  window.Shop = Shop;
+})();
+
+;
+/* ===== app.js ===== */
 /* Tieu Cuu — giao diện, tài khoản, chơi đơn, ghép trận, phòng online, chat */
 (function () {
   'use strict';
@@ -26,7 +2543,10 @@
   const avatarOf = p => (p && p.avatar) || '🐱';
   const IMG = '';     // thư mục hình (bản đưa lên GitHub để chung thư mục gốc)
   const XQ_IMG = { 1: 'K', 2: 'A', 3: 'E', 4: 'H', 5: 'R', 6: 'C', 7: 'P', 8: 'X' };
-  const xqImg = (t, side) => `${IMG}xq-${side > 0 ? 'r' : 'b'}${XQ_IMG[t]}.webp`;
+  // quân cờ tướng nằm chung 1 tấm xq.webp: 8 cột (K A E R H C P X) x 2 hàng (đỏ, đen)
+  const xqBg = (t, side) => `background-image:url(${IMG}xq.webp);background-size:800% 200%;background-position:${'KAERHCPX'.indexOf(XQ_IMG[t]) * 100 / 7}% ${side > 0 ? 0 : 100}%`;
+  // 7 sticker "Hội Tieu Cuu" chung tấm home.webp, mỗi ô vuông
+  const stkStyle = i => `background-position:${(i - 1) * 100 / 6}% 0`;
   const frameCls = f => (window.Shop ? Shop.frameClass(f) : '');
   // ảnh đại diện có khung + data-pid (để bấm vào ném đồ)
   function avH(p, cls = '') {
@@ -326,10 +2846,22 @@
     return `<button class="game-card ${current ? 'current' : ''} ${g.ready ? '' : 'soon'}" data-game="${g.id}">
       <span class="gicon">${g.icon}</span><b>${esc(g.short)}</b><small>${esc(g.tag)}</small></button>`;
   }
+  // rải sticker quanh khung game: mỗi lần vào web xáo thứ tự để mỗi chỗ một hình khác nhau
+  const railStk = () => {
+    if (railStk.done) return; railStk.done = true;
+    const order = [1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - .5);
+    $$('[data-stk]').forEach((el, k) => { el.style.cssText += ';' + stkStyle(order[k % 7]); });
+  };
   function renderGameLists() {
+    railStk();
     const html = GAMES.map(g => gameCard(g, g.id === App.game.id)).join('');
     $('#pickerGames').innerHTML = html; $('#moreGames').innerHTML = html;
-    $$('.game-card').forEach(b => b.onclick = () => {
+    const ready = GAMES.filter(g => g.ready), soon = GAMES.filter(g => !g.ready);
+    const item = g => `<button class="rail-item ${g.id === App.game.id ? 'current' : ''} ${g.ready ? '' : 'soon'}" data-game="${g.id}" title="${esc(g.name)}" ${g.id === App.game.id ? 'aria-current="true"' : ''}>
+      <span class="gicon">${g.icon}</span><span class="ri-text"><b>${esc(g.short)}</b><small>${esc(g.ready ? g.tag : 'Sắp ra mắt')}</small></span></button>`;
+    $('#gameRail').innerHTML = ready.map(item).join('') + (soon.length ? `<p class="rail-sub">Sắp ra mắt</p>` + soon.map(item).join('') : '');
+    const cur = $('#gameRail .current'), rl = $('#gameRail'); if (cur && rl.scrollWidth > rl.clientWidth) rl.scrollLeft = cur.offsetLeft - rl.clientWidth / 2 + cur.offsetWidth / 2;
+    $$('.game-card, .rail-item').forEach(b => b.onclick = () => {
       const g = GAMES.find(x => x.id === b.dataset.game);
       closeModal('#dlgGames');
       if (!g.ready) return toast(`${g.name} sắp ra mắt, bạn chờ nhé!`);
@@ -342,7 +2874,7 @@
     if (App.busy && !force) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
     App.game = g; store.set('hp_game', g.id);
     document.body.dataset.game = g.theme;
-    $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name;
+    $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name; $('#curGameTag').textContent = g.tag;
     renderGameLists();
     $('#modeTabs [data-mode="solo"]').textContent = g.kind === 'xq' || g.kind === 'ludo' || g.kind === 'tp' || g.kind === 'gw' ? 'Chơi với máy' : 'Chơi đơn';
     if (g.lang) loadDict(g.lang).catch(() => {});
@@ -856,7 +3388,7 @@
         if (t === XQ.K && side === chkSide) cls.push('chk');
         if (this.hint && (sq === this.hint.from)) cls.push('xq-hint');
         const title = t === XQ.HID ? `Quân úp (đi như ${XQ.NAMES[XQ.STARTTYPE[sq]]})` : XQ.NAMES[t];
-        html += `<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${p.left};top:${p.top};background-image:url(${xqImg(t, side)})" title="${title}" aria-label="${title} ${side > 0 ? 'đỏ' : 'đen'}"><span class="lbl">${label}</span></button>`;
+        html += `<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${p.left};top:${p.top};${xqBg(t, side)}" title="${title}" aria-label="${title} ${side > 0 ? 'đỏ' : 'đen'}"><span class="lbl">${label}</span></button>`;
       }
       for (const t of this.targets) {
         const p = this.pos(t), cap = !!b[t];
@@ -908,7 +3440,7 @@
     bars(g, top, bottom) {
       const caps = side => (g.captured[side > 0 ? 'b' : 'r'] || []).map(t => {
         const s = side > 0 ? 'b' : 'r';   // quân của đối phương mà bên `side` đã ăn
-        return `<i class="${s}" title="${XQ.NAMES[t]}" style="background-image:url(${xqImg(t, s === 'r' ? 1 : -1)})"></i>`;
+        return `<i class="${s}" title="${XQ.NAMES[t]}" style="${xqBg(t, s === 'r' ? 1 : -1)}"></i>`;
       }).join('');
       const bar = (el, pl) => {
         const turn = !g.result && g.pos.side === pl.side;
@@ -1131,7 +3663,7 @@
         LUDO.BASE[i].forEach(([br, bc]) => { const p = R(br, bc); svg += `<circle cx="${p[1]}" cy="${p[0]}" r=".62" fill="#fffdf6" stroke="${col.hex}" stroke-width=".1"/><circle cx="${p[1]}" cy="${p[0]}" r=".42" fill="none" stroke="${col.hex}" stroke-opacity=".35" stroke-width=".06"/>`; });
         const long = NAMES[i].length > 12, bw = long ? 4.7 : 3.6;
         svg += `<rect x="${x0 + 3 - bw / 2}" y="${y0 + 5.1}" width="${bw}" height=".66" rx=".33" fill="${col.dark}" stroke="#fff" stroke-opacity=".6" stroke-width=".04"/>`;
-        svg += `<text x="${x0 + 3}" y="${y0 + 5.56}" font-size="${long ? .34 : .38}" text-anchor="middle" fill="#fff" font-weight="900" textLength="${bw - .5}" lengthAdjust="spacingAndGlyphs">${NAMES[i]}</text>`;
+        svg += `<text x="${x0 + 3}" y="${y0 + 5.56}" font-size="${long ? .36 : .4}" text-anchor="middle" fill="#fff" font-weight="800" font-family="'Baloo 2', 'Nunito', sans-serif" letter-spacing=".01" ${long ? `textLength="${bw - .5}" lengthAdjust="spacingAndGlyphs"` : ''}>${NAMES[i]}</text>`;
       }
       // đích ở giữa: 4 tam giác theo hướng về đích + la bàn vàng
       const tri = { 0: '6,6 9,6 7.5,7.5', 1: '9,6 9,9 7.5,7.5', 2: '6,9 9,9 7.5,7.5', 3: '6,6 6,9 7.5,7.5' };
@@ -1528,7 +4060,7 @@
     },
     async showCard(c) {
       const el = $('#tpCard'), deck = c.kind === 'chance' ? 'c' : 'k';
-      el.innerHTML = `<div class="flip"><img class="back" src="${IMG}tp-back-${deck}.webp" alt=""><img class="front" src="${IMG}tp-${deck}${String(c.idx + 1).padStart(2, '0')}.webp" alt=""></div>
+      el.innerHTML = `<div class="flip"><img class="back" src="${IMG}tp-back-${deck}.webp" alt=""><span class="front" role="img" aria-label="${deck === 'c' ? 'Cơ hội' : 'Khí vận'}" style="background-position:${((deck === 'c' ? 0 : 16) + c.idx) % 4 * 100 / 3}% ${Math.floor(((deck === 'c' ? 0 : 16) + c.idx) / 4) * 100 / 7}%"></span></div>
         <p>${esc((c.kind === 'chance' ? TP.CHANCE : TP.CHEST)[c.idx].text)}</p>`;
       el.hidden = false; el.className = 'tp-card ' + deck; void el.offsetWidth; el.classList.add('open');
       Sfx.tone([660, 880, 990], .08, 'triangle', .06);
@@ -1931,7 +4463,11 @@
   };
 
   function showResult({ art, title, text, again, againLabel = 'Chơi lại', closeLabel = 'Đóng', onClose }) {
-    $('#resultArt').textContent = art; $('#resultTitle').textContent = title; $('#resultText').textContent = text;
+    // ảnh sticker "Hội Tieu Cuu": thắng thì hình tươi, thua thì hình chu môi / nháy mắt
+    const sad = /🙈|😢|😭|😵|💀|🥲|😅|🏳|🤝|😿|🙀|💔|🐔|⏰/.test(art || '');
+    const pool = sad ? [2, 4, 6] : [1, 3, 5, 7];
+    $('#resultStk').style.cssText = stkStyle(pool[Math.floor(Math.random() * pool.length)]); $('#resultStk').hidden = false;
+    $('#resultEmo').textContent = art; $('#resultTitle').textContent = title; $('#resultText').textContent = text;
     $('#resultNote').textContent = ''; $('#resultNote').hidden = true;
     const a = $('#btnResultAgain'); a.hidden = !again; a.textContent = againLabel;
     a.onclick = () => { closeModal('#dlgResult'); again && again(); };
@@ -3263,8 +5799,8 @@
   /* ================= Gắn sự kiện ================= */
   function bind() {
     const name = CFG.appName || 'Tieu Cuu';
-    $('#brandName').textContent = name; document.title = name + ' – Game nối từ online';
-    $('#brandLink').onclick = e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    $('#brandName').textContent = name; document.title = name + "'s game";
+    $('#brandLink').onclick = e => { e.preventDefault(); location.reload(); };
 
     $$('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
     $$('dialog.modal').forEach(d => d.addEventListener('click', e => { if (e.target === d && d.id !== 'dlgWelcome' && d.id !== 'dlgResult') d.close(); }));
@@ -3642,3 +6178,5 @@
   window.__hp = { GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();
+
+;
