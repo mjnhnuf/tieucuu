@@ -1,9 +1,9 @@
 /* Tieu Cuu – service worker: cho phép cài app và chơi đơn khi mất mạng.
  * Mỗi lần cập nhật web, tăng số VERSION để điện thoại tải bản mới. */
-const VERSION = 'tieucuu-v29';
+const VERSION = 'tieucuu-v31';
 const CORE = [
-  './', 'index.html', 'style.css', 'config.js', 'xiangqi.js', 'xq-ai.js', 'three.min.js', 'app.js', 'xq.webp', 'home.webp', 'gicons.webp', 'logo.webp', 'chibi.webp', 'animals.webp',
-  'vi.txt', 'vi-bot.txt', 'en.json', 'en-bot.txt', 'en-extra.txt', 'quiz.json',
+  './', 'index.html', 'style.css', 'config.js', 'xiangqi.js', 'xq-ai.js', 'three.min.js', 'app.js', 'xq.webp', 'home.webp', 'gicons.webp', 'logo.webp', 'chibi.webp', 'animals.webp', 'tdk.webp',
+  'vi.txt', 'vi-bot.txt', 'en.json', 'en-bot.txt', 'en-extra.txt', 'quiz.json', 'cothe.json', 'sudoku.json',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
 ];
 

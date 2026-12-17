@@ -246,15 +246,30 @@
   function evaluate(p) {
     const b = p.b, V = p.variant === 'up' ? VAL_UP : VAL;
     let s = 0;
+    const att = { 1: 0, '-1': 0 }, guard = { 1: 0, '-1': 0 }, big = { 1: 0, '-1': 0 };
     for (let sq = 0; sq < 90; sq++) {
       const v = b[sq]; if (!v) continue;
       const t = Math.abs(v), side = v > 0 ? 1 : -1;
       let x = V[t];
       if (t !== HID) x += PST[t][side > 0 ? sq : mirror(sq)];
       else x += 5;
+      if (t === R) { att[side] += 2; big[side] += 2; }
+      else if (t === H || t === C) { att[side] += 1; big[side] += 1; }
+      else if (t === A || t === E) guard[side]++;
       s += side * x;
     }
+    // Tướng thiếu Sĩ/Tượng che chắn mà đối phương còn nhiều quân tấn công thì nguy hiểm
+    s -= (4 - guard[1]) * att[-1] * 6;
+    s += (4 - guard[-1]) * att[1] * 6;
+    // tàn cuộc: Tốt qua sông quý hơn
+    const endg = big[1] + big[-1] <= 5;
+    if (endg) for (let sq = 0; sq < 45; sq++) { if (b[sq] === P) s += 30; if (b[89 - sq] === -P) s -= 30; }
     return s * p.side;
+  }
+  function hasBig(p, side) {
+    const b = p.b;
+    for (let sq = 0; sq < 90; sq++) { const v = b[sq] * side; if (v === R || v === H || v === C) return true; }
+    return false;
   }
 
   /* ---------- Tìm kiếm ---------- */
@@ -263,6 +278,7 @@
     constructor() { this.tt = new Map(); this.history = new Int32Array(128 * 128); }
     search(pos, opts) {
       const p = clonePos(pos);
+      this.useNull = !!opts.nullMove; this.useLmr = !!opts.lmr;
       this.reveal = opts.reveal || (() => P);
       this.deadline = Date.now() + (opts.timeMs || 1000);
       this.nodes = 0; this.stop = false; this.killers = [];
@@ -294,7 +310,7 @@
       }
       return { best, score: alpha, scores };
     }
-    ab(p, depth, alpha, beta, ply) {
+    ab(p, depth, alpha, beta, ply, canNull = true) {
       if ((++this.nodes & 2047) === 0 && Date.now() > this.deadline) this.stop = true;
       if (this.stop) return 0;
       const key = p.ha * 2097152 + (p.hb >>> 11);
@@ -312,8 +328,18 @@
           if (e.f === -1 && e.s <= alpha) return e.s;
         }
       }
+      // nước đi "không": nếu bỏ lượt mà đối thủ vẫn không gỡ được thì nhánh này quá tốt, cắt luôn
+      if (this.useNull && canNull && !chk && depth >= 3 && beta < MATE - 500 && hasBig(p, p.side)) {
+        p.side = -p.side; p.ha ^= ZSIDE_A; p.hb ^= ZSIDE_B;
+        const R2 = depth >= 6 ? 3 : 2;
+        const ns = -this.ab(p, depth - 1 - R2, -beta, -beta + 1, ply + 1, false);
+        p.side = -p.side; p.ha ^= ZSIDE_A; p.hb ^= ZSIDE_B;
+        if (this.stop) return 0;
+        if (ns >= beta) return beta;
+      }
       this.path.add(key);
       const moves = this.ordered(p, [], ttMove, ply, false);
+      const kl = this.killers[ply] || [0, 0];
       let best = -MATE + ply, bestM = 0, legal = 0;
       const a0 = alpha;
       for (const m of moves) {
@@ -322,7 +348,11 @@
         legal++;
         let sc;
         if (legal > 1) {
-          sc = -this.ab(p, depth - 1, -alpha - 1, -alpha, ply + 1);
+          // nước đi muộn, yên tĩnh (không ăn quân, không chiếu): xét nông hơn trước, có triển vọng mới xét lại đủ sâu
+          let red = 0;
+          if (this.useLmr && legal > 3 && depth >= 3 && !chk && !u.cap && m !== kl[0] && m !== kl[1] && !inCheck(p, p.side)) red = legal > 8 && depth >= 5 ? 2 : 1;
+          sc = -this.ab(p, depth - 1 - red, -alpha - 1, -alpha, ply + 1);
+          if (red && sc > alpha) sc = -this.ab(p, depth - 1, -alpha - 1, -alpha, ply + 1);
           if (sc > alpha && sc < beta) sc = -this.ab(p, depth - 1, -beta, -alpha, ply + 1);
         } else sc = -this.ab(p, depth - 1, -beta, -alpha, ply + 1);
         undoMove(p, u);
@@ -365,30 +395,36 @@
     ordered(p, out, ttMove, ply, capsOnly) {
       genMoves(p, p.side, out, capsOnly);
       const b = p.b, V = p.variant === 'up' ? VAL_UP : VAL, k = this.killers[ply] || [0, 0];
-      const sc = new Map();
-      for (const m of out) {
-        const f = m >> 7, t = m & 127;
+      const n = out.length, sc = new Float64Array(n), idx = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const m = out[i], f = m >> 7, t = m & 127;
         let s = 0;
         if (m === ttMove) s = 1e9;
         else if (b[t]) s = 1e6 + V[Math.abs(b[t])] * 10 - V[Math.abs(b[f])];
         else if (m === k[0]) s = 9e5; else if (m === k[1]) s = 8e5;
         else s = this.history[f * 128 + t];
-        sc.set(m, s);
+        sc[i] = s; idx[i] = i;
       }
-      return out.sort((x, y) => sc.get(y) - sc.get(x));
+      idx.sort((x, y) => sc[y] - sc[x]);
+      for (let i = 0; i < n; i++) idx[i] = out[idx[i]];
+      return idx;
     }
   }
 
   /* ---------- Máy chơi ---------- */
+  // Mọi cấp độ đều nghĩ 1,3 giây; khác nhau ở độ sâu tối đa, độ "lỏng tay" và kỹ thuật tìm kiếm
   const LEVELS = {
-    normal: { timeMs: 450, maxDepth: 2, noise: 110, samples: 1 },
-    hard: { timeMs: 1300, maxDepth: 4, noise: 18, samples: 2 },
-    master: { timeMs: 3200, maxDepth: 30, noise: 0, samples: 4 },
+    normal: { timeMs: 1300, maxDepth: 3, noise: 40, samples: 1 },
+    hard: { timeMs: 1300, maxDepth: 5, noise: 8, samples: 2, nullMove: true, lmr: true },
+    master: { timeMs: 1300, maxDepth: 7, noise: 0, samples: 2, nullMove: true, lmr: true, keep: true },
+    grand: { timeMs: 1300, maxDepth: 64, noise: 0, samples: 3, nullMove: true, lmr: true, keep: true },
   };
+  let keptSearcher = null;   // Cao thủ / Đại kiện tướng nhớ các thế cờ đã tính từ nước trước
   // Chọn nước cho bên đang tới lượt. Máy KHÔNG nhìn trộm quân úp: nó đoán ngẫu nhiên nhiều lần rồi chọn nước tốt nhất chung.
   function think(pos, level = 'hard', opts = {}) {
     const L = LEVELS[level] || LEVELS.hard, rng = opts.rng || Math.random;
-    const searcher = new Searcher();
+    const searcher = L.keep ? (keptSearcher || (keptSearcher = new Searcher())) : new Searcher();
+    if (L.keep) for (let i = 0; i < searcher.history.length; i++) searcher.history[i] >>= 2;
     const hasHidden = pos.variant === 'up' && pos.b.some(v => Math.abs(v) === HID);
     const samples = hasHidden ? L.samples : 1;
     const votes = new Map();
@@ -398,7 +434,7 @@
         const guess = sampleHidden(pos, opts.captured, rng);
         reveal = sq => guess[sq] || P;
       }
-      const r = searcher.search(pos, { timeMs: L.timeMs / samples, maxDepth: L.maxDepth, reveal, pathHashes: opts.pathHashes, exactRoot: L.noise > 0 });
+      const r = searcher.search(pos, { timeMs: L.timeMs / samples, maxDepth: L.maxDepth, reveal, pathHashes: opts.pathHashes, exactRoot: L.noise > 0, nullMove: L.nullMove, lmr: L.lmr });
       if (!r.best) continue;
       let pick = r.best;
       if (L.noise && r.scores && r.scores.length > 1) {

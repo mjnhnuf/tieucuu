@@ -23,6 +23,11 @@ window.APP_CONFIG = {
   tpSecondOptions: [20, 30, 45],
   gwSeconds: 45,                  // Đoán Ai: thời gian mỗi lượt (giây)
   gwSecondOptions: [30, 45, 60],
+  caroSeconds: 30,                // Caro online: thời gian mỗi nước (giây), hết giờ là thua
+  caroSecondOptions: [20, 30, 45],
+  g2048Seconds: 180,              // 2048 online: thời gian đua (giây)
+  g2048SecondOptions: [120, 180, 300],
+  onetSeconds: 360,               // Nối Thú: thời gian mỗi màn (giây), màn nào cũng như nhau
   web3formsKey: 'c6dbc94d-a24a-4046-bea0-8f23fd5218ed',              // khóa Web3Forms (web3forms.com) để góp ý gửi về email. Có khóa này thì không dùng FormSubmit nữa
   feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong
 };

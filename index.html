@@ -178,6 +178,12 @@
 
       <!-- ===== Cờ tướng / Cờ úp ===== -->
       <div class="view" id="view-xq" hidden>
+        <div class="seg-tabs" id="xqTabs"><button data-t="bot" class="active">♟️ Đấu với máy</button><button data-t="pz">🧩 Cờ thế</button></div>
+        <div id="xqPuzzles" hidden>
+          <div class="pz-head"><div><b id="pzDone">0</b><small>/500 thế đã giải</small></div><button class="btn btn-accent" id="btnPzContinue">Giải tiếp</button></div>
+          <p class="muted small">Bên Đỏ đi trước. Mỗi nước phải <b>chiếu Tướng</b>, chiếu hết trong đúng số nước cho trước. Đi sai được thử lại thoải mái. Giải xong thế này mở thế tiếp theo.</p>
+          <div id="pzGroups"></div>
+        </div>
         <div id="xqSetup">
           <p class="sub-title">Loại cờ</p>
           <div class="pick-row" id="xqVariant">
@@ -185,10 +191,11 @@
             <button data-v="up"><span>🎴</span><b>Cờ úp</b><small>Quân úp, lật ra mới biết</small></button>
           </div>
           <p class="sub-title">Độ khó của máy</p>
-          <div class="pick-row three" id="xqLevel">
+          <div class="pick-row four" id="xqLevel">
             <button data-l="normal"><span>🙂</span><b>Bình thường</b></button>
             <button data-l="hard" class="active"><span>😤</span><b>Khó</b></button>
             <button data-l="master"><span>🧠</span><b>Cao thủ</b></button>
+            <button data-l="grand"><span>👑</span><b>Đại kiện tướng</b></button>
           </div>
           <p class="sub-title">Bạn cầm quân</p>
           <div class="pick-row three" id="xqSide">
@@ -212,6 +219,7 @@
             <button class="btn btn-ghost sm" id="btnXqDraw">🤝 Xin hòa</button>
             <button class="btn btn-ghost sm" id="btnXqResign">🏳️ Đầu hàng</button>
             <button class="btn btn-accent sm" id="btnXqNew">Ván mới</button>
+            <button class="btn btn-accent sm" id="btnPzNext" hidden>Thế tiếp ▶</button>
           </div>
           <details class="xq-moves" open><summary class="sub-title">Biên bản nước đi</summary><ol id="xqMoves"></ol></details>
           <div class="room-chat" id="xqChat" hidden>
@@ -253,6 +261,158 @@
           <div class="room-chat" id="tpChat" hidden>
             <div class="mini-chat-log" id="tpChatLog"></div>
             <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Cờ Caro ===== -->
+      <div class="view" id="view-caro" hidden>
+        <div id="caSetup">
+          <p class="sub-title">Độ khó của máy</p>
+          <div class="pick-row three" id="caLevel">
+            <button data-l="easy"><span>🙂</span><b>Dễ</b></button>
+            <button data-l="normal" class="active"><span>😤</span><b>Bình thường</b></button>
+            <button data-l="hard"><span>🧠</span><b>Khó</b></button>
+          </div>
+          <p class="sub-title">Ai đi trước</p>
+          <div class="pick-row three" id="caFirst">
+            <button data-f="1" class="active"><span class="ca-x">✕</span><b>Bạn</b><small>cầm X</small></button>
+            <button data-f="2"><span class="ca-o">◯</span><b>Máy</b><small>bạn cầm O</small></button>
+            <button data-f="0"><span>🎲</span><b>Ngẫu nhiên</b></button>
+          </div>
+          <div class="tp-rules"><b>Luật Caro</b><span>✕ ◯ Bàn 15×15, X đi trước, lần lượt đặt quân</span><span>🏆 5 quân liền hàng ngang, dọc hoặc chéo là thắng</span><span>🚫 Bị chặn cả 2 đầu thì không tính (luật Việt Nam)</span></div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnCaStart">Vào ván</button></div>
+          <p class="muted center small" id="caRecord"></p>
+        </div>
+        <div id="caPlay" hidden>
+          <div class="ca-top">
+            <div class="ca-side" id="caP1"></div>
+            <div class="ca-mid" id="caTurn"></div>
+            <div class="ca-side right" id="caP2"></div>
+          </div>
+          <div class="ca-board-wrap"><div class="ca-board" id="caBoard"></div></div>
+          <p class="play-msg" id="caMsg" role="status" aria-live="polite"></p>
+          <div class="xq-actions">
+            <button class="btn btn-ghost sm" id="btnCaUndo">↶ Đi lại</button>
+            <button class="btn btn-ghost sm" id="btnCaQuit">🏳️ Bỏ cuộc</button>
+            <button class="btn btn-accent sm" id="btnCaNew">Ván mới</button>
+          </div>
+          <div class="room-chat" id="caChat" hidden>
+            <div class="mini-chat-log" id="caChatLog"></div>
+            <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Nhắn cho đối thủ..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Sudoku ===== -->
+      <div class="view" id="view-sudoku" hidden>
+        <div id="sdSetup">
+          <p class="sub-title">Chọn độ khó</p>
+          <div class="pick-row four" id="sdLevel">
+            <button data-l="1"><span>🌱</span><b>Dễ</b><small data-rec></small></button>
+            <button data-l="2"><span>🌿</span><b>Vừa</b><small data-rec></small></button>
+            <button data-l="3"><span>🔥</span><b>Khó</b><small data-rec></small></button>
+            <button data-l="4"><span>👑</span><b>Siêu khó</b><small data-rec></small></button>
+          </div>
+          <div class="tp-rules"><b>Cách chơi</b><span>🔢 Điền số 1–9 sao cho mỗi hàng, mỗi cột và mỗi khối 3×3 đều đủ 1–9, không trùng</span><span>✏️ Bật Ghi chú để ghi số nháp vào ô</span><span>💡 Mỗi màn có 3 lần gợi ý</span></div>
+          <div class="center-row"><button class="btn btn-ghost btn-lg" id="btnSdResume" hidden>Chơi tiếp ván dở</button><button class="btn btn-accent btn-lg" id="btnSdStart">Chơi màn mới</button></div>
+        </div>
+        <div id="sdPlay" hidden>
+          <div class="sd-bar">
+            <span class="sd-chip" id="sdLvName"></span>
+            <span class="sd-stat">⏱ <b id="sdTime">0:00</b></span>
+            <span class="sd-stat">❌ <b id="sdErr">0</b></span>
+            <span class="sd-stat">💡 <b id="sdHintsLeft">3</b></span>
+          </div>
+          <div class="sd-board" id="sdBoard" role="grid" aria-label="Bàn Sudoku"></div>
+          <div class="sd-tools">
+            <button class="sd-tool" id="btnSdUndo"><span>↶</span>Đi lại</button>
+            <button class="sd-tool" id="btnSdErase"><span>⌫</span>Xóa</button>
+            <button class="sd-tool" id="btnSdNote"><span>✏️</span>Ghi chú <em id="sdNoteState">TẮT</em></button>
+            <button class="sd-tool" id="btnSdHint"><span>💡</span>Gợi ý <em id="sdHintBadge">3</em></button>
+          </div>
+          <div class="sd-pad" id="sdPad"></div>
+          <div class="xq-actions"><button class="btn btn-ghost sm" id="btnSdBack">← Chọn màn khác</button></div>
+        </div>
+      </div>
+
+      <!-- ===== 2048 ===== -->
+      <div class="view" id="view-g2048" hidden>
+        <div id="g2Setup">
+          <p class="sub-title">Chọn cỡ bàn</p>
+          <div class="pick-row three" id="g2Size">
+            <button data-n="5"><span>🌱</span><b>Dễ</b><small>5×5</small></button>
+            <button data-n="4"><span>⭐</span><b>Thường</b><small>4×4</small></button>
+            <button data-n="3"><span>🔥</span><b>Khó</b><small>3×3</small></button>
+          </div>
+          <div class="tp-rules"><b>Cách chơi</b><span>👆 Vuốt hoặc bấm phím mũi tên để dồn các ô</span><span>➕ Hai ô cùng số chạm nhau sẽ gộp lại thành một</span><span>🏆 Tạo được ô 2048 là thắng, chơi tiếp để phá kỷ lục</span></div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnG2Start">Chơi</button></div>
+          <p class="muted center small" id="g2Record"></p>
+        </div>
+        <div id="g2Play" hidden>
+          <div class="g2-head">
+            <div class="g2-box"><small>Điểm</small><b id="g2Score">0</b></div>
+            <div class="g2-box"><small>Kỷ lục</small><b id="g2Best">0</b></div>
+            <div class="g2-box" id="g2ClockBox" hidden><small>Còn lại</small><b id="g2Clock">3:00</b></div>
+          </div>
+          <div class="g2-wrap">
+            <div class="g2-board" id="g2Board"></div>
+            <div class="g2-rivals" id="g2Rivals" hidden></div>
+          </div>
+          <p class="play-msg" id="g2Msg" role="status" aria-live="polite"></p>
+          <div class="xq-actions">
+            <button class="btn btn-ghost sm" id="btnG2Undo">↶ Đi lại <em id="g2UndoLeft"></em></button>
+            <button class="btn btn-accent sm" id="btnG2New">Ván mới</button>
+          </div>
+          <div class="room-chat" id="g2Chat" hidden>
+            <div class="mini-chat-log" id="g2ChatLog"></div>
+            <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Nhắn cho cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Tây Du Ký Connect (nối hình) ===== -->
+      <div class="view" id="view-onet" hidden>
+        <div id="otSetup">
+          <div class="ot-intro">
+            <div class="ot-intro-art" aria-hidden="true"><i class="ot-pic"></i><span class="ot-spark"></span><i class="ot-pic"></i></div>
+            <div><b>Nối 2 nhân vật Tây Du Ký giống nhau</b><p>Đường nối được rẽ tối đa 2 lần, đi qua ô trống hoặc vòng ra ngoài mép bàn. Mỗi cấp cùng một bàn và cùng thời gian, càng lên cấp cao các ô càng bị dồn theo nhiều kiểu.</p></div>
+          </div>
+          <p class="sub-title">Chọn cấp bắt đầu</p>
+          <div class="ot-levels" id="otLevels"></div>
+          <div class="center-row"><button class="btn btn-accent btn-lg" id="btnOtStart">Chơi</button></div>
+          <p class="muted center small" id="otRecord"></p>
+          <p class="muted center small ot-phone-tip">📱 Trên điện thoại, game tự chuyển sang màn hình ngang cho dễ chơi.</p>
+        </div>
+        <div id="otPlay" hidden>
+          <div class="ot-hud">
+            <div class="ot-score">
+              <div class="ot-lvbadge"><small>Cấp</small><b id="otLv">01</b></div>
+              <div class="ot-pts"><small>Điểm số</small><b id="otScore">0</b></div>
+            </div>
+            <div class="ot-title"><b>Tây Du Ký</b><i>Connect</i><span id="otGrav"></span></div>
+            <div class="ot-ctrl">
+              <div class="ot-lives"><small>Mạng: <b id="otLives">10</b></small><span class="ot-peach" aria-hidden="true"><i></i><i></i><i></i></span></div>
+              <button class="ot-btn" id="btnOtShuffle" title="Đổi vị trí"><i class="ot-ic"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12A8 8 0 0 1 17.7 6.4"/><path d="M18 2v4.6h-4.6M6 22v-4.6h4.6"/><circle cx="12" cy="12" r="2.2" class="f"/></svg></i><span>Đổi vị trí: <b id="otShuf">3</b></span></button>
+              <button class="ot-btn" id="btnOtHint" title="Gợi ý"><i class="ot-ic"><svg viewBox="0 0 24 24"><path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5"/><path d="M5 5a1.5 1.5 0 0 0 3 0V4M10 9.2a2.2 2.2 0 1 1 3 2c-.6.3-1 .8-1 1.5"/><circle cx="12" cy="16" r=".9" class="f"/></svg></i><span>Gợi ý: <b id="otHints">3</b></span></button>
+              <button class="ot-btn gold" id="btnOtPause" title="Tạm dừng"><i class="ot-ic"><svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1" class="f"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" class="f"/></svg></i><span>Tạm dừng</span></button>
+            </div>
+          </div>
+          <div class="ot-frame">
+            <div class="ot-time"><span class="ot-clock" aria-hidden="true"></span><div class="ot-bar"><i id="otBar"></i><em>Thời gian</em></div><b id="otSec">6:00</b></div>
+            <div class="ot-stage" id="otStage">
+              <div class="ot-board" id="otBoard"></div>
+              <svg class="ot-zap" id="otZap"></svg>
+              <div class="ot-pause" id="otPause" hidden><b>Đang tạm dừng</b><button class="btn btn-accent" id="btnOtResume">Chơi tiếp</button><button class="btn btn-ghost sm" id="btnOtQuit">Thoát ván</button></div>
+            </div>
+          </div>
+          <div class="ot-rotate" id="otRotate">
+            <div class="ot-rot-ic" aria-hidden="true"></div>
+            <b>Xoay ngang điện thoại để chơi nhé</b>
+            <p>Bàn Tây Du Ký rộng 16 cột, chơi ngang mới đẹp. Đồng hồ đang tạm dừng.</p>
+            <button class="btn btn-accent" id="btnOtFull">Chơi toàn màn hình ngang</button>
+            <small id="otRotTip">Nếu không xoay được: tắt Khóa xoay màn hình trong bảng điều khiển của máy.</small>
+            <button class="btn btn-ghost sm" id="btnOtRotQuit">Thoát ván</button>
           </div>
         </div>
       </div>
