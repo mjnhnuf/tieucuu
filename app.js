@@ -2447,7 +2447,7 @@
       document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === this.tab));
       document.getElementById('shopSheep').textContent = Wallet.sheep.toLocaleString('vi-VN');
       const u = A.Auth.user;
-      document.getElementById('shopMe').innerHTML = `<span class="av big ${frameClass(Wallet.frame)}">${A.esc(u ? A.avatarOf(u) : '🙂')}</span>`;
+      document.getElementById('shopMe').innerHTML = `<span class="av big ${frameClass(Wallet.frame)}">${(A.avIn || A.esc)(u ? A.avatarOf(u) : '🙂')}</span>`;
       const list = CATALOG.filter(i => i.kind === this.tab);
       const hint = { throw: 'Trong phòng chơi online, bấm vào ảnh đại diện của bạn bè để ném. Mua 1 lần, ném thoải mái.',
         sticker: 'Bấm nút 😀 cạnh ô chat trong phòng để gửi sticker. Sticker bay lên từ ảnh đại diện của bạn.',
@@ -2455,7 +2455,7 @@
       document.getElementById('shopHint').textContent = hint;
       document.getElementById('shopGrid').innerHTML = list.map(i => {
         const own = Wallet.owns(i.id), on = i.kind === 'frame' && Wallet.frame === i.id;
-        const look = i.kind === 'frame' ? `<span class="av ${frameClass(i.id)}">${A.esc(u ? A.avatarOf(u) : '🐱')}</span>`
+        const look = i.kind === 'frame' ? `<span class="av ${frameClass(i.id)}">${(A.avIn || A.esc)(u ? A.avatarOf(u) : '🐱')}</span>`
           : i.kind === 'sticker' ? FX.stickerHtml(i.id) : `<span class="shop-e">${i.e}</span>`;
         const btn = i.kind === 'frame' && own ? `<button class="btn ${on ? 'btn-ghost' : 'btn-green'} sm" data-equip="${i.id}">${on ? 'Đang dùng · Gỡ' : 'Dùng'}</button>`
           : own ? `<span class="owned">✓ Đã có</span>`
@@ -2523,7 +2523,10 @@
   const GAMES = window.GAMES;
   const ONLINE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
   const MAXP = CFG.maxPlayersPerRoom || 4;
-  const AVATARS = ['🐱', '🐰', '🦊', '🐼', '🐨', '🐯', '🐸', '🐵', '🐧', '🦄', '🐹', '🐻'];
+  // 18 thú chibi miễn phí (img/animals.webp, 18 ô). Giá trị lưu "a:1".."a:18"; emoji cũ tự đổi sang thú tương ứng
+  const ANIMAL_EMO = ['🐭', '🐮', '🐯', '🐱', '🐲', '🐍', '🐴', '🐐', '🐵', '🐔', '🐶', '🐷', '🐰', '🐼', '🐧', '🐻', '🐸', '🦊'];
+  const AVATARS = ANIMAL_EMO.map((_, i) => 'a:' + (i + 1));
+  const LEGACY_AV = { '🐹': 1, '🐨': 16, '🦄': 7 };
 
   /* ================= Tiện ích ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -2541,6 +2544,24 @@
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const avatarOf = p => (p && p.avatar) || '🐱';
+  // ảnh đại diện chibi: giá trị dạng "c:1".."c:8", nằm chung tấm img/chibi.webp (8 ô). Chỉ tài khoản đã đăng nhập (Google/email) mới dùng được
+  const CHIBI_N = 8;
+  const isChibi = a => /^c:[1-8]$/.test(a || '');
+  // ảnh VIP "v:1" (ô thứ 9 của chibi.webp): chỉ 1 tài khoản Google được dùng. Web chỉ lưu mã băm SHA-256 của email, máy chủ kiểm tra lại
+  const VIP_HASH = '64db992b3e16c7fc36a79757d8bd121d9a726812cbed81ba5c73622170748449';
+  const isVip = a => a === 'v:1';
+  const animalNo = a => { const m = /^a:(\d{1,2})$/.exec(a || ''); if (m && +m[1] >= 1 && +m[1] <= 18) return +m[1]; const i = ANIMAL_EMO.indexOf(a); return i >= 0 ? i + 1 : (LEGACY_AV[a] || 0); };
+  const normAv = a => { const k = animalNo(a); return k ? 'a:' + k : (a || 'a:4'); };
+  const avIn = a => {
+    if (isChibi(a)) return `<i class="chibi" style="background-position:${(+a.slice(2) - 1) * 100 / 8}% 0"></i>`;
+    if (isVip(a)) return '<i class="chibi" style="background-position:100% 0"></i>';
+    const k = animalNo(a || '🐱');
+    return k ? `<i class="chibi ani" style="background-position:${(k - 1) * 100 / 17}% 0"></i>` : esc(a);
+  };
+  const avEmoji = a => isChibi(a) || isVip(a) ? '😎' : (animalNo(a) ? ANIMAL_EMO[animalNo(a) - 1] : (a || '🐱'));   // chỗ chỉ hiện được emoji (sân bóng 3D...)
+  async function sha256hex(t) {
+    try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; }
+  }
   const IMG = '';     // thư mục hình (bản đưa lên GitHub để chung thư mục gốc)
   const XQ_IMG = { 1: 'K', 2: 'A', 3: 'E', 4: 'H', 5: 'R', 6: 'C', 7: 'P', 8: 'X' };
   // quân cờ tướng nằm chung 1 tấm xq.webp: 8 cột (K A E R H C P X) x 2 hàng (đỏ, đen)
@@ -2551,7 +2572,7 @@
   // ảnh đại diện có khung + data-pid (để bấm vào ném đồ)
   function avH(p, cls = '') {
     const me = p && Auth.user && p.id === Auth.user.id;
-    return `<span class="av ${cls} ${frameCls(p && p.frame)} ${me ? 'me-av' : ''}"${p && p.id ? ` data-pid="${esc(p.id)}"` : ''}>${esc(avatarOf(p))}</span>`;
+    return `<span class="av ${cls} ${frameCls(p && p.frame)} ${me ? 'me-av' : ''}"${p && p.id ? ` data-pid="${esc(p.id)}"` : ''}>${avIn(avatarOf(p))}</span>`;
   }
   const earn = (anchor) => { if (window.Shop) Shop.Wallet.earn(Shop.EARN_PER_CORRECT, anchor); };
   const fmtTime = ts => new Date(ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -2751,7 +2772,11 @@
       let name = md.display_name || md.full_name || '', avatar = md.avatar || '';
       const { data: prof } = await this.sb.from('profiles').select('display_name,avatar').eq('id', u.id).maybeSingle();
       if (prof) { name = prof.display_name || name; avatar = prof.avatar || avatar; }
-      this.user = { id: u.id, name: name || 'Người chơi', avatar: avatar || '🐱', isGuest: !!u.is_anonymous, email: u.email || '' };
+      const providers = (u.app_metadata && u.app_metadata.providers) || (u.identities || []).map(x => x.provider);
+      const vip = !u.is_anonymous && providers.includes('google') && !!u.email && (await sha256hex(u.email.trim().toLowerCase())) === VIP_HASH;
+      if (u.is_anonymous && isChibi(avatar)) avatar = 'a:4';   // khách không được dùng ảnh chibi
+      if (isVip(avatar) && !vip) avatar = 'a:4';               // ảnh VIP chỉ của đúng 1 tài khoản
+      this.user = { id: u.id, name: name || 'Người chơi', avatar: avatar || 'a:4', isGuest: !!u.is_anonymous, email: u.email || '', vip };
     },
     async guest(name, avatar) {
       name = (name || '').trim().slice(0, 20) || 'Khách ' + Math.floor(Math.random() * 900 + 100);
@@ -2847,13 +2872,27 @@
       <span class="gicon">${g.icon}</span><b>${esc(g.short)}</b><small>${esc(g.tag)}</small></button>`;
   }
   // rải sticker quanh khung game: mỗi lần vào web xáo thứ tự để mỗi chỗ một hình khác nhau
-  const railStk = () => {
-    if (railStk.done) return; railStk.done = true;
+  // sticker "Hội Tieu Cuu" ló lên ở góc dưới khi tới lượt máy / đối thủ (tối đa 1 lần mỗi 14 giây cho đỡ phiền)
+  const Peek = {
+    last: 0, t: null,
+    show(text) {
+      const now = Date.now(); if (now - this.last < 14000 || document.hidden) return;
+      const el = $('#peek'); if (!el) return;
+      this.last = now;
+      $('#peekStk').style.cssText = stkStyle(1 + Math.floor(Math.random() * 7));
+      $('#peekBub').textContent = text || 'Chờ xíu nha…';
+      el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+      clearTimeout(this.t); this.t = setTimeout(() => el.classList.remove('on'), 2600);
+    },
+  };
+  // 2 sticker dán ở góc khung game trang chủ, mỗi lần vào web đổi hình ngẫu nhiên
+  const decoStk = () => {
+    if (decoStk.done) return; decoStk.done = true;
     const order = [1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - .5);
-    $$('[data-stk]').forEach((el, k) => { el.style.cssText += ';' + stkStyle(order[k % 7]); });
+    $$('[data-stk]').forEach((el, k) => { el.style.cssText = stkStyle(order[k]); });
   };
   function renderGameLists() {
-    railStk();
+    decoStk();
     const html = GAMES.map(g => gameCard(g, g.id === App.game.id)).join('');
     $('#pickerGames').innerHTML = html; $('#moreGames').innerHTML = html;
     const ready = GAMES.filter(g => g.ready), soon = GAMES.filter(g => !g.ready);
@@ -2921,7 +2960,7 @@
 
   function refreshUserUI() {
     const u = Auth.user;
-    $('#myAvatar').textContent = u ? avatarOf(u) : '🙂';
+    $('#myAvatar').innerHTML = u ? avIn(avatarOf(u)) : '🙂';
     $('#myAvatar').className = 'av ' + frameCls(u && u.frame);
     $('#offlinePill').hidden = ONLINE;
   }
@@ -3088,7 +3127,7 @@
       if (!r.ok) { Sfx.bad(); return Play.msg(Fun.err(r.reason), 'err', /từ điển/.test(r.reason) ? { word: r.word, lang: s.lang } : null); }
       Sfx.ok(); Play.msg(Fun.ok(r.word), 'ok'); Play.clearInput(); earn($('#answerForm'));
       s.count++; s.current = r.word; s.used.push(r.word); s.hist.push({ word: r.word, mine: true, by: 'bạn' });
-      s.status = 'thinking'; Play.stopTimer(); Play.onTimeout = null;
+      s.status = 'thinking'; Play.stopTimer(); Play.onTimeout = null; Peek.show('Máy đang nghĩ từ…');
       Play.stats(s.count, Math.max(Stats.best(s.lang), s.count));
       Play.word(s.current, s.lang, 'Bạn vừa nối'); Play.history(s.hist);
       Play.input(false, E.tailOf(s.lang, s.current), false);
@@ -3275,7 +3314,7 @@
       const s = this.s, q = s.qs[s.i], total = this.secs * 1000;
       s.phase = 'q'; s.picked = null;
       $('#btnQuizNext').hidden = true; QuizUI.msg('');
-      QuizUI.pitchReset(avatarOf(Auth.user), Auth.user.name);
+      QuizUI.pitchReset(avEmoji(avatarOf(Auth.user)), Auth.user.name);
       QuizUI.question(q, { num: s.i + 1, total: s.qs.length, score: s.score, picked: null, correct: null, locked: false, onPick: i => this.answer(i) });
       QuizUI.timer(total, total, true);
       QuizUI.onTimeout = () => this.answer(null);
@@ -3549,7 +3588,7 @@
     },
     async aiTurn() {
       const s = this.s, tk = this.token; s.thinking = true;
-      XqUI.msg(Fun.pick('xqThink', 'Máy đang suy nghĩ…'), 'info');
+      XqUI.msg(Fun.pick('xqThink', 'Máy đang suy nghĩ…'), 'info'); Peek.show('Máy đang tính kế…');
       this.update();
       const t0 = Date.now();
       const mv = await XqAI.ask(s.g, s.level);
@@ -3880,6 +3919,7 @@
       else if (g.phase === 'move' && g.moves.length === 1) { const tk = this.token, m = g.moves[0]; setTimeout(() => { if (tk === this.token && this.s === s && g.phase === 'move') this.move(m.h, m.die); }, 650); }
     },
     async botStep() {
+      { const g = this.s && this.s.g, cur = g && g.seats[g.turn]; if (cur && cur.color !== this.s.me) Peek.show(`${cur.name} đang đi…`); }
       const s = this.s, tk = this.token, g = s.g;
       this.anim = true;
       await sleep(g.phase === 'roll' ? 550 : 350);
@@ -4022,7 +4062,7 @@
         let t = this.toks[si];
         if (!t) {
           t = document.createElement('div'); t.className = 'tp-tok';
-          t.innerHTML = `<span class="fig">${esc(s.avatar || '🙂')}</span><span class="ped" style="--c:${TP_COLORS[s.color].hex};--d:${TP_COLORS[s.color].dark}"></span>`;
+          t.innerHTML = `<span class="fig">${avIn(s.avatar || '🙂')}</span><span class="ped" style="--c:${TP_COLORS[s.color].hex};--d:${TP_COLORS[s.color].dark}"></span>`;
           box.appendChild(t); this.toks[si] = t;
         }
         t.hidden = s.out;
@@ -4242,7 +4282,7 @@
       if (g.winner != null) return this.finish();
       const cur = g.seats[g.turn];
       if (cur.isBot || (this.auto && cur.id === Auth.user.id)) {
-        const tk = this.token;
+        const tk = this.token; if (cur.isBot) Peek.show(`${cur.name} đang tính…`);
         setTimeout(() => { if (tk !== this.token || this.g !== g) return; const a = TP.botAction(g); if (a) this.act(a); }, g.phase === 'roll' ? 650 : 500);
       }
     },
@@ -4330,7 +4370,7 @@
         if (e && e.q && this.lastLog) {
           const q = GW.Q[e.q];
           if (e.by === o.myId) { this.msg(`${q.text} → ${e.a ? 'CÓ ✅' : 'KHÔNG ❌'} · ${Fun.pick('gwFlip', 'Lật úp những thẻ không khớp nhé!')}`, e.a ? 'ok' : 'err'); e.a ? Sfx.ok() : Sfx.bad(); }
-          else { this.msg(`${o.opp ? o.opp.name : 'Đối thủ'} hỏi: ${q.text} → ${e.a ? 'Có' : 'Không'}. ${o.myTurn ? 'Tới lượt bạn!' : ''}`, 'info'); Sfx.turn(); }
+          else { if (!o.myTurn) Peek.show(`${o.opp ? o.opp.name : 'Đối thủ'} đang hỏi…`); this.msg(`${o.opp ? o.opp.name : 'Đối thủ'} hỏi: ${q.text} → ${e.a ? 'Có' : 'Không'}. ${o.myTurn ? 'Tới lượt bạn!' : ''}`, 'info'); Sfx.turn(); }
         }
         this.lastLog = L.length;
       }
@@ -4420,7 +4460,7 @@
       this.render(); this.finish();
     },
     botTurn() {
-      const tk = this.token, g = this.g;
+      const tk = this.token, g = this.g; Peek.show('Máy đang soi bàn…');
       this.botT = setTimeout(() => {
         if (tk !== this.token || this.g !== g || g.winner != null) return;
         const m = GW.botChoose(g.board, gwHist(g.log, 'bot'), this.opt.level, GwView.left());
@@ -4517,14 +4557,14 @@
       const list = this.rooms.filter(r => r.game === App.game.id && r.count < (r.max || MAXP));
       $('#openRoomCount').textContent = list.length;
       $('#openRooms').innerHTML = list.length ? list.map(r => `
-        <li class="room"><span class="av sm">${esc(r.avatar || '🐱')}</span>
+        <li class="room"><span class="av sm">${avIn(r.avatar || '🐱')}</span>
           <span class="info"><b>Phòng của ${esc(r.hostName)}</b><small>Mã ${esc(r.code)} · ${r.count}/${r.max || MAXP} người · ${r.cat ? esc(r.cat) + ' · ' : ''}${r.turn}${esc(r.unit || (r.max === 2 ? 's/nước' : r.cat ? 's/câu' : 's/lượt'))}</small></span>
           <button class="btn btn-green sm" data-join="${esc(r.code)}">Vào</button></li>`).join('')
         : '<li class="empty">Chưa có phòng nào. Tạo phòng đầu tiên nhé!</li>';
       $$('#openRooms [data-join]').forEach(b => b.onclick = () => Room.join(b.dataset.join));
     },
     renderOnline() {
-      $('#onlineList').innerHTML = this.online.map(u => `<li><span class="av sm">${esc(u.avatar || '🐱')}</span>${esc(u.name)}${u.id === Auth.user?.id ? ' (bạn)' : ''}</li>`).join('');
+      $('#onlineList').innerHTML = this.online.map(u => `<li><span class="av sm">${avIn(u.avatar || '🐱')}</span>${esc(u.name)}${u.id === Auth.user?.id ? ' (bạn)' : ''}</li>`).join('');
     },
     async openChat() {
       $('#chatPanel').classList.add('open'); $('#chatPanel').setAttribute('aria-hidden', 'false');
@@ -4549,7 +4589,7 @@
     addMsg(m, silent) {
       const log = $('#globalChatLog');
       const mine = Auth.user && m.id === Auth.user.id;
-      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm ${frameCls(m.frame)}">${esc(m.avatar || '🐱')}</span>
+      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm ${frameCls(m.frame)}">${avIn(m.avatar || '🐱')}</span>
         <div class="body"><span class="who">${esc(m.name)}</span><div class="bubble">${esc(m.text)}</div><time>${fmtTime(m.at)}</time></div></div>`);
       while (log.children.length > 120) log.firstChild.remove();
       log.scrollTop = log.scrollHeight;
@@ -4568,7 +4608,7 @@
       setBusy('queue');
       this.matched = false; this.since = Date.now();
       $('#quickIdle').hidden = true; $('#quickSearching').hidden = false;
-      $('#radarAvatar').textContent = avatarOf(Auth.user);
+      $('#radarAvatar').innerHTML = avIn(avatarOf(Auth.user));
       $('#searchTitle').textContent = Fun.pick('searching', 'Đang tìm đối thủ');
       this.ch = Auth.sb.channel('hp-queue-' + App.game.id, { config: { broadcast: { self: false }, presence: { key: Auth.user.id } } });
       this.ch
@@ -5447,7 +5487,7 @@
       if (newRound) {
         this.myPick = null; this.myPickRound = -1;
         QuizUI.msg(s.round === 0 && Fun.on() ? Fun.say('begin') : '', 'info');
-        QuizUI.pitchReset(meP && meP.alive ? avatarOf(meP) : '⚽', '');
+        QuizUI.pitchReset(meP && meP.alive ? avEmoji(avatarOf(meP)) : '⚽', '');
       }
       // ghế ngồi: số bàn thắng + trạng thái
       $('#qSeats').hidden = false;
@@ -5460,7 +5500,7 @@
       }).join('');
       if (!s.q) return;
       const who = {};
-      if (s.phase === 'r' && !hold && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avatarOf(p)); }
+      if (s.phase === 'r' && !hold && s.picks) for (const p of s.players) { const pk = s.picks[p.id]; if (pk && pk.i != null) (who[pk.i] = who[pk.i] || []).push(avEmoji(avatarOf(p))); }
       const canAnswer = s.phase === 'q' && meP && meP.alive && this.myPickRound !== s.round;
       QuizUI.question(s.q, { num: s.round + 1, total: s.total, score: meP ? meP.score - (hold && s.picks && s.picks[me] && s.picks[me].goal ? 1 : 0) : 0,
         picked: this.myPickRound === s.round ? this.myPick : (s.picks && s.picks[me] ? s.picks[me].i : null),
@@ -5471,7 +5511,7 @@
       if (shotNew) {
         const sh = s.shot, shooter = s.players.find(p => p.id === sh.by);
         QuizUI.msg(sh.result === 'miss' ? '⏰ Hết giờ! Sút đại nè...' : `⚽ ${shooter ? (shooter.id === me ? 'Bạn' : shooter.name) : ''} sút nè... vào hay không đây?`, 'info');
-        QuizUI.shoot(sh.result, sh.dir, shooter ? avatarOf(shooter) : '⚽', shooter ? shooter.name : '', () => {
+        QuizUI.shoot(sh.result, sh.dir, shooter ? avEmoji(avatarOf(shooter)) : '⚽', shooter ? shooter.name : '', () => {
           if (this._qHold !== holdKey || this.closed) return;
           this._qHold = null;
           if (!this.state || this.state.id !== s.id || this.state.round !== s.round || this.state.kind !== 'quiz' || this.view !== 'quiz') return;
@@ -5528,7 +5568,7 @@
       const byName = last && last.by ? (s.players.find(p => p.id === last.by) || {}).name : null;
       let label = s.status !== 'playing' ? 'Ván đã kết thúc'
         : myTurn ? (this._turnLabelKey === s.chain.length + ':' + s.turn ? this._turnLabel : (this._turnLabelKey = s.chain.length + ':' + s.turn, this._turnLabel = Fun.pick('myTurn', 'Tới lượt bạn!') + ' Nối tiếp từ'))
-        : (this._turnLabelKey === s.chain.length + ':' + s.turn ? this._turnLabel : (this._turnLabelKey = s.chain.length + ':' + s.turn, this._turnLabel = Fun.on() ? Fun.say('otherTurn', { who: cur.name }) : `Lượt của ${cur.name}`));
+        : (this._turnLabelKey === s.chain.length + ':' + s.turn ? this._turnLabel : (this._turnLabelKey = s.chain.length + ':' + s.turn, Peek.show(`Chờ ${cur.name} nha…`), this._turnLabel = Fun.on() ? Fun.say('otherTurn', { who: cur.name }) : `Lượt của ${cur.name}`));
       if (s.status === 'playing' && meP && !meP.alive) label += ' · bạn đã bị loại';
       if (!meP) label += ' · bạn đang xem';
       Play.word(s.currentWord, s.lang, label, { sub: byName ? `${byName} vừa nối` : 'Từ mở đầu' });
@@ -5670,23 +5710,46 @@
       pod.innerHTML = rows.length ? top.map((r, i) => {
         const place = [2, 1, 3][i];
         if (!r) return '<div></div>';
-        return `<div class="p p${place}"><span class="av ${frameCls(r.frame)}">${esc(r.avatar || '🐱')}</span><span class="nm">${esc(r.display_name)}</span><span class="score">${icon} ${val(r)}</span><div class="block">${place}</div></div>`;
+        return `<div class="p p${place}"><span class="av ${frameCls(r.frame)}">${avIn(r.avatar || '🐱')}</span><span class="nm">${esc(r.display_name)}</span><span class="score">${icon} ${val(r)}</span><div class="block">${place}</div></div>`;
       }).join('') : '';
-      list.innerHTML = rows.length > 3 ? rows.slice(3).map((r, i) => `<li><span class="r">${i + 4}</span><span class="av sm ${frameCls(r.frame)}">${esc(r.avatar || '🐱')}</span><span>${esc(r.display_name)}</span><span>${icon} ${val(r)}</span></li>`).join('')
+      list.innerHTML = rows.length > 3 ? rows.slice(3).map((r, i) => `<li><span class="r">${i + 4}</span><span class="av sm ${frameCls(r.frame)}">${avIn(r.avatar || '🐱')}</span><span>${esc(r.display_name)}</span><span>${icon} ${val(r)}</span></li>`).join('')
         : (rows.length ? '' : '<li class="empty">Chưa có ai. Hãy là người đầu tiên! (tài khoản khách không được xếp hạng)</li>');
     } catch (e) { list.innerHTML = '<li class="empty">Chưa tải được bảng xếp hạng (đã chạy file schema.sql chưa?)</li>'; }
   }
 
   /* ================= Hồ sơ ================= */
-  function avatarPicker(el, current, onPick) {
-    el.innerHTML = AVATARS.map(a => `<button type="button" class="${a === current ? 'active' : ''}" data-a="${a}">${a}</button>`).join('');
-    $$('button', el).forEach(b => b.onclick = () => { $$('button', el).forEach(x => x.classList.toggle('active', x === b)); onPick(b.dataset.a); });
+  const canChibi = () => ONLINE && Auth.user && !Auth.user.isGuest;
+  function avatarPicker(el, current, onPick, withChibi = false) {
+    const cur = normAv(current);
+    let html = AVATARS.map(a => `<button type="button" class="img-pick ${a === cur ? 'active' : ''}" data-a="${a}" aria-label="${ANIMAL_EMO[animalNo(a) - 1]}">${avIn(a)}</button>`).join('');
+    if (withChibi) {
+      const vip = !!(Auth.user && Auth.user.vip);
+      html += `<p class="chibi-head">Ảnh VIP <b class="vip-tag">VIP</b> <small>${vip ? 'độc quyền của bạn 👑' : '🔒 ảnh độc quyền, chỉ 1 tài khoản được dùng'}</small></p>`;
+      html += `<button type="button" class="chibi-pick vip-pick ${cur === 'v:1' ? 'active' : ''} ${vip ? '' : 'locked vip-locked'}" data-a="v:1" aria-label="Ảnh VIP">${avIn('v:1')}<b class="vip-tag sm">VIP</b>${vip ? '' : '<b class="lock">🔒</b>'}</button>`;
+      const open = canChibi();
+      html += `<p class="chibi-head">Ảnh chibi ${open ? '<small>dành cho tài khoản đã đăng nhập ✨</small>' : '<small>🔒 Đăng nhập Google hoặc email để mở khóa</small>'}</p>`;
+      for (let i = 1; i <= CHIBI_N; i++) {
+        const a = 'c:' + i;
+        html += `<button type="button" class="chibi-pick ${a === current ? 'active' : ''} ${open ? '' : 'locked'}" data-a="${a}" aria-label="Ảnh chibi ${i}${open ? '' : ' (cần đăng nhập)'}">${avIn(a)}${open ? '' : '<b class="lock">🔒</b>'}</button>`;
+      }
+    }
+    el.innerHTML = html;
+    $$('button', el).forEach(b => b.onclick = () => {
+      if (b.classList.contains('vip-locked')) return toast('Ảnh VIP độc quyền 👑 chỉ dành cho 1 tài khoản đặc biệt thôi nha!', 3000);
+      if (b.classList.contains('locked')) {
+        toast('Ảnh chibi chỉ dành cho tài khoản đã đăng nhập. Gắn Google hoặc email ở bên dưới nhé!', 3500);
+        const up = $('#upgradeBox'); if (up && !up.hidden) { up.scrollIntoView({ behavior: 'smooth', block: 'center' }); up.classList.remove('flash'); void up.offsetWidth; up.classList.add('flash'); }
+        return;
+      }
+      $$('button', el).forEach(x => x.classList.toggle('active', x === b)); onPick(b.dataset.a);
+    });
   }
   async function openProfile() {
     const u = Auth.user; if (!u) return;
     avatarPicker($('#profileAvatars'), avatarOf(u), async a => {
-      try { await Auth.updateProfile({ avatar: a }); refreshUserUI(); } catch (e) { toast(authError(e)); }
-    });
+      if ((isChibi(a) && !canChibi()) || (isVip(a) && !(Auth.user && Auth.user.vip))) return;
+      try { await Auth.updateProfile({ avatar: a }); refreshUserUI(); Net.retrack && Net.retrack(); } catch (e) { toast(authError(e)); }
+    }, true);
     $('#profileName').value = u.name;
     $('#upgradeBox').hidden = !(ONLINE && u.isGuest);
     $('#passwordBox').hidden = !(ONLINE && !u.isGuest && u.email);
@@ -6163,7 +6226,7 @@
 
   async function main() {
     Settings.apply();
-    Shop.init({ Auth, ONLINE, store, toast, Sfx, esc, avatarOf, openModal, closeModal,
+    Shop.init({ Auth, ONLINE, store, toast, Sfx, esc, avatarOf, avIn, openModal, closeModal,
       onFrameChange: () => { refreshUserUI(); Net.retrack(); if (Room.current) Room.current.retrack(); } });
     bind();
     Install.init();

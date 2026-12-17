@@ -227,3 +227,36 @@ create table if not exists public.feedback (
 alter table public.feedback enable row level security;
 drop policy if exists "Ai cũng gửi được góp ý" on public.feedback;
 create policy "Ai cũng gửi được góp ý" on public.feedback for insert to anon, authenticated with check (true);
+
+-- =========================================================
+-- Ảnh đại diện đặc biệt (máy chủ kiểm tra, sửa code trên trình duyệt cũng không lách được):
+--  • chibi c:1 … c:8 : chỉ tài khoản đã đăng nhập (Google / email), khách thì bị đổi về 🐱
+--  • VIP v:1         : chỉ đúng 1 tài khoản Google kieule.257078@gmail.com
+-- =========================================================
+create or replace function public.guard_chibi_avatar()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  anon boolean; mail text; prov jsonb;
+begin
+  if new.avatar like 'c:%' or new.avatar like 'v:%' then
+    select u.is_anonymous, lower(u.email), u.raw_app_meta_data -> 'providers'
+      into anon, mail, prov
+      from auth.users u where u.id = auth.uid();
+    if new.avatar like 'c:%' and (new.avatar !~ '^c:[1-8]$' or coalesce(anon, true)) then
+      new.avatar := '🐱';
+    end if;
+    if new.avatar like 'v:%' and not (new.avatar = 'v:1' and coalesce(anon, true) = false
+        and mail = 'kieule.257078@gmail.com' and coalesce(prov ? 'google', false)) then
+      new.avatar := '🐱';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists profiles_chibi_guard on public.profiles;
+create trigger profiles_chibi_guard before insert or update of avatar on public.profiles
+  for each row execute function public.guard_chibi_avatar();
+
+drop trigger if exists chat_chibi_guard on public.chat_messages;
+create trigger chat_chibi_guard before insert on public.chat_messages
+  for each row execute function public.guard_chibi_avatar();

@@ -1321,22 +1321,19 @@ body.dark .tabs3 button.active { color: var(--accent); }
 .pick-row button b, .cat-grid button b { font-weight: 700; }
 .tp-rules { border-width: 1px; }
 
-/* =================== Sticker "Hội Tieu Cuu" — rải quanh trang, không chiếm thêm chỗ =================== */
+/* =================== Sticker "Hội Tieu Cuu" — chỉ dùng trong game =================== */
 .crew-stk { display: block; aspect-ratio: 1; background: url(home.webp) 0 0 / 700% 100% no-repeat; filter: drop-shadow(0 6px 10px rgba(58, 18, 48, .2)); }
 .stage > .panel-wrap { grid-column: 2; grid-row: 1; }
 .panel-wrap { position: relative; min-width: 0; }
-.panel-wrap > .panel { position: relative; z-index: 1; }
-.deco { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
-.deco .crew-stk { position: absolute; width: 118px; transform: rotate(var(--r)); }
-/* máy tính: dán phía sau khung game, ló ra ở các mép */
-.deco .d1 { --r: 9deg; top: -42px; right: -46px; }
-.deco .d2 { --r: -8deg; left: -64px; top: 34%; width: 104px; }
-.deco .d3 { --r: 6deg; bottom: -100px; left: 18%; width: 112px; }
-.deco .d4 { --r: -7deg; bottom: -94px; right: 13%; }
-.deco .d5 { --r: 10deg; right: -132px; top: 46%; width: 112px; display: none; }
-.deco .d6 { --r: -6deg; left: 47%; bottom: -104px; width: 104px; }
-@media (min-width: 1500px) { .deco .d5 { display: block; } }
-.panel-wrap { margin-bottom: 104px; }
+/* ló lên ở góc dưới bên phải khi tới lượt máy / đối thủ, rồi tự lặn xuống */
+.peek { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 0; z-index: 60; pointer-events: none; display: flex; align-items: flex-end; gap: 4px;
+  transform: translateY(110%); transition: transform .45s cubic-bezier(.3, 1.4, .5, 1); }
+.peek.on { transform: translateY(18%); }
+.peek .crew-stk { width: 104px; transform: rotate(-6deg); }
+.peek-bub { margin-bottom: 70px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 7px 11px; font-size: 13.5px; font-weight: 600;
+  box-shadow: var(--shadow); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .peek .crew-stk { width: 78px; } .peek-bub { margin-bottom: 52px; font-size: 12.5px; } }
+@media (prefers-reduced-motion: reduce) { .peek { transition: none; } }
 /* hộp chào */
 .welcome-stk { display: flex; justify-content: center; align-items: flex-end; height: 104px; margin: -6px 0 6px; }
 .welcome-stk .crew-stk { width: 100px; margin: 0 -12px; }
@@ -1349,20 +1346,6 @@ body.dark .tabs3 button.active { color: var(--accent); }
 .result-art .crew-stk:not([hidden]) + span { position: absolute; right: -14px; bottom: 0; font-size: 38px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .2)); }
 #dlgResult { text-align: center; }
 @keyframes stkPop { from { transform: rotate(-12deg) scale(.6); opacity: 0; } }
-/* máy tính: 1 sticker dưới danh sách game, chỉ khi màn hình đủ cao */
-.rail-stk { display: none; }
-@media (min-width: 901px) and (min-height: 860px) {
-  .rail { max-height: none; overflow: visible; }
-  .rail-stk { display: block; width: 124px; margin: 18px auto 0; transform: rotate(-6deg); }
-}
-/* máy tính bảng / điện thoại: chỉ 2 sticker nhỏ dán đè lên mép khung, không đẩy nội dung */
-@media (max-width: 900px) {
-  .panel-wrap { margin-bottom: 26px; }
-  .deco { z-index: 2; }
-  .deco .crew-stk { display: none; }
-  .deco .d1 { display: block; width: 62px; top: -38px; right: 60px; --r: 8deg; }
-  .deco .d4 { display: block; width: 70px; bottom: -26px; right: -4px; --r: -9deg; }
-}
 @media (prefers-reduced-motion: reduce) { .result-art .crew-stk { animation: none; } }
 
 /* icon game (ảnh, chung tấm gicons.webp: 10 ô) + logo */
@@ -1372,3 +1355,42 @@ body.dark .tabs3 button.active { color: var(--accent); }
 .brand:hover .logo img { transform: rotate(-6deg) scale(1.08); }
 .brand:active .logo img { transform: scale(.92); }
 @media (max-width: 760px) { .logo img { width: 46px; height: 46px; margin: -4px 0; } }
+
+/* =================== Ảnh đại diện chibi (tài khoản đã đăng nhập) =================== */
+.chibi { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff url(chibi.webp) 0 0 / 900% 100% no-repeat; }
+.chibi.ani { background-image: url(animals.webp); background-size: 1800% 100%; }
+.av:has(.chibi) { overflow: hidden; padding: 0; }
+.fig .chibi { width: 1.25em; height: 1.25em; display: inline-block; vertical-align: middle; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.avatar-pick .chibi-head { grid-column: 1 / -1; margin: 8px 2px 0; font-weight: 700; font-size: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.avatar-pick .chibi-head small { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.avatar-pick .chibi-pick { position: relative; padding: 5px; aspect-ratio: 1; }
+.avatar-pick .chibi-pick .chibi { box-shadow: 0 0 0 2px #fff; }
+.avatar-pick .chibi-pick.locked .chibi { filter: grayscale(.85) brightness(1.05); opacity: .55; }
+.avatar-pick .chibi-pick .lock { position: absolute; right: 2px; bottom: 0; font-size: 16px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+.avatar-pick .chibi-pick.locked:hover .chibi { opacity: .8; }
+#upgradeBox.flash { animation: upFlash 1.2s ease; }
+@keyframes upFlash { 0%, 60% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* 2 sticker dán đè lên góc khung game ở trang chủ (không đẩy nội dung, không chặn bấm) */
+.deco { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.deco .crew-stk { position: absolute; }
+.deco .d1 { width: 92px; top: -46px; right: 78px; transform: rotate(8deg); }
+.deco .d2 { width: 104px; bottom: -34px; right: -22px; transform: rotate(-9deg); }
+@media (max-width: 900px) {
+  .deco .d1 { width: 62px; top: -38px; right: 60px; }
+  .deco .d2 { width: 70px; bottom: -26px; right: -4px; }
+}
+/* đang trong ván (bàn cờ / sân bóng / phòng chờ) thì ẩn 2 sticker cho khỏi đè */
+.panel-wrap:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #gwPlay:not([hidden]), #qPlay:not([hidden]), #view-room:not([hidden])) .deco { display: none; }
+
+/* bộ chọn ảnh đại diện dạng hình (thú chibi, chibi, VIP) */
+.avatar-pick .img-pick { padding: 5px; aspect-ratio: 1; }
+.avatar-pick .img-pick .chibi, .avatar-pick .chibi-pick .chibi { box-shadow: 0 0 0 2px #fff; transition: transform .2s cubic-bezier(.3, 1.6, .5, 1); }
+.avatar-pick .img-pick:hover .chibi, .avatar-pick .chibi-pick:not(.locked):hover .chibi { transform: scale(1.08); }
+.vip-tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .04em; color: #5a3a00; padding: 1px 7px; border-radius: 999px;
+  background: linear-gradient(135deg, #ffe27a, #ffb800); box-shadow: 0 1px 0 #d48f00, inset 0 1px 0 #fff6; }
+.vip-tag.sm { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); font-size: 9.5px; padding: 0 6px; }
+.avatar-pick .vip-pick { position: relative; }
+.avatar-pick .vip-pick .chibi { box-shadow: 0 0 0 2px #ffc83d, 0 0 10px rgba(255, 184, 0, .55); }
+.avatar-pick .vip-pick.locked .chibi { filter: none; opacity: .75; }
+.avatar-pick .vip-pick .lock { top: -2px; bottom: auto; right: -2px; }

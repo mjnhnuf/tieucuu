@@ -41,13 +41,10 @@
     <nav class="rail" aria-label="Chọn game">
       <p class="rail-title">Trò chơi</p>
       <div class="rail-list" id="gameRail"></div>
-      <i class="crew-stk rail-stk" data-stk aria-hidden="true"></i>
     </nav>
     <!-- ================= KHUNG GAME CHÍNH ================= -->
     <div class="panel-wrap">
-    <div class="deco" aria-hidden="true">
-      <i class="crew-stk d1" data-stk></i><i class="crew-stk d2" data-stk></i><i class="crew-stk d3" data-stk></i><i class="crew-stk d4" data-stk></i><i class="crew-stk d5" data-stk></i><i class="crew-stk d6" data-stk></i>
-    </div>
+    <div class="deco" aria-hidden="true"><i class="crew-stk d1" data-stk></i><i class="crew-stk d2" data-stk></i></div>
     <section class="panel" id="panel">
       <div class="panel-head">
         <button class="game-select" id="btnGamePicker">
@@ -530,6 +527,8 @@
     <p class="muted small center" id="shopHint"></p>
     <div class="shop-grid" id="shopGrid"></div>
   </dialog>
+
+  <div class="peek" id="peek" aria-hidden="true"><span class="peek-bub" id="peekBub"></span><i class="crew-stk" id="peekStk"></i></div>
 
   <dialog class="modal" id="dlgResult">
     <div class="result-art" id="resultArt"><i class="crew-stk" id="resultStk" hidden></i><span id="resultEmo">🏆</span></div>

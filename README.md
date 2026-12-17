@@ -188,3 +188,9 @@ Các file liên quan:
 - **Kiểm tra từ khi chơi online**: máy của chủ phòng là máy kiểm tra từ. Chơi với bạn bè thì không sao. Nếu làm game công khai có thưởng, nên chuyển phần kiểm tra lên server (Supabase Edge Functions).
 - **Chat chung**: chưa có bộ lọc từ ngữ xấu. Hệ thống chỉ giữ lại 500 tin gần nhất.
 - **Chưa làm**: cửa hàng, ngọc, khung avatar, nhạc nền. Các tính năng này có thể thêm sau.
+
+### Ảnh đại diện
+- **18 thú chibi** (miễn phí, ai cũng dùng): tấm `img/animals.webp`, 18 ô theo thứ tự chuột, trâu, hổ, mèo, rồng, rắn, ngựa, dê, khỉ, gà, chó, heo, thỏ, gấu trúc, chim cánh cụt, gấu, ếch, cáo. Giá trị lưu `a:1` … `a:18`. Người cũ đang dùng emoji (🐱, 🐰…) tự hiện thành thú tương ứng.
+- **8 chibi** (`c:1` … `c:8`, 8 ô đầu của `img/chibi.webp`): chỉ tài khoản đã đăng nhập Google hoặc email.
+- **Ảnh VIP** (`v:1`, ô thứ 9 của `img/chibi.webp`): chỉ đúng 1 tài khoản Google. Trên web chỉ lưu mã băm SHA-256 của email (`VIP_HASH` trong `js/app.js`), không ghi email thật.
+- Máy chủ kiểm tra lại cả hai loại trên: cuối `schema.sql` có trigger `guard_chibi_avatar`, ai không đủ quyền thì bị đổi về 🐱.
