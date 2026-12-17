@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Tieu Cuu's game</title>
+  <title>Tieu Cuu's Game</title>
   <meta name="description" content="Chơi nối từ tiếng Việt và tiếng Anh online cùng bạn bè." />
   <meta name="theme-color" content="#ff5c9a" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -28,10 +28,21 @@
     <nav class="top-actions">
       <span class="pill-offline" id="offlinePill" hidden>Offline</span>
       <button class="tbtn tbtn-install" id="btnInstall" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 19h14" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cài app</span></button>
-      <button class="tbtn sheep-btn" id="btnShop" title="Cừu của bạn · Cửa hàng"><span class="sheep-ic">🐑</span><b id="sheepCount">0</b><span class="shop-lbl">Cửa hàng</span></button>
-      <button class="tbtn" id="btnLeaderboard"><svg viewBox="0 0 24 24"><path d="M7 4h10v3a5 5 0 0 1-10 0V4zm-3 1h3v2a3 3 0 0 1-3-2zm13 0h3a3 3 0 0 1-3 2V5zM10 14h4v3h3v3H7v-3h3z" fill="currentColor"/></svg><span>Bảng xếp hạng</span></button>
-      <button class="tbtn tbtn-strong" id="btnChat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5z" fill="currentColor"/></svg><span>Trò chuyện</span><i class="dot" id="chatDot" hidden></i></button>
-      <button class="tbtn icon" id="btnSettings" aria-label="Cài đặt"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.4l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9L4 15.6l2-1.8v-1.4l-2-1.8 1.7-2.9 2.5.9 1.6-.9zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="translate(0 1)"/></svg></button>
+      <button class="tbtn sheep-btn" id="btnShop" title="Cửa hàng · cừu của bạn">
+        <i class="tic tic-shop"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8z" fill="currentColor" opacity=".25"/><path d="M6 8h12l-1 12H7L6 8zm3 0V7a3 3 0 0 1 6 0v1" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg></i>
+        <span class="shop-lbl">Cửa hàng</span><b class="sheep-pill"><span class="sheep-ic">🐑</span><span id="sheepCount">0</span></b>
+      </button>
+      <button class="tbtn" id="btnLeaderboard" title="Bảng xếp hạng">
+        <i class="tic tic-rank"><svg viewBox="0 0 24 24"><path d="M8 4h8v4a4 4 0 0 1-8 0V4z" fill="currentColor"/><path d="M8 5H5v1.5A3 3 0 0 0 8 9.5M16 5h3v1.5a3 3 0 0 1-3 3M12 12v4m-3.5 4h7l-.8-4h-5.4l-.8 4z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+        <span>Bảng xếp hạng</span>
+      </button>
+      <button class="tbtn tbtn-strong" id="btnChat" title="Trò chuyện">
+        <i class="tic tic-chat"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="currentColor"/><circle cx="8.5" cy="11" r="1.3" fill="#ff5c9a"/><circle cx="12" cy="11" r="1.3" fill="#ff5c9a"/><circle cx="15.5" cy="11" r="1.3" fill="#ff5c9a"/></svg></i>
+        <span>Trò chuyện</span><i class="dot" id="chatDot" hidden></i>
+      </button>
+      <button class="tbtn icon" id="btnSettings" aria-label="Cài đặt" title="Cài đặt">
+        <i class="tic tic-set"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.4l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9L4 15.6l2-1.8v-1.4l-2-1.8 1.7-2.9 2.5.9 1.6-.9zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="translate(0 0)"/></svg></i>
+      </button>
       <button class="avatar-btn" id="btnProfile" aria-label="Hồ sơ"><span class="av" id="myAvatar">🐱</span></button>
     </nav>
   </header>

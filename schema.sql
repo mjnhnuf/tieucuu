@@ -230,7 +230,7 @@ create policy "Ai cũng gửi được góp ý" on public.feedback for insert to
 
 -- =========================================================
 -- Ảnh đại diện đặc biệt (máy chủ kiểm tra, sửa code trên trình duyệt cũng không lách được):
---  • chibi c:1 … c:8 : chỉ tài khoản đã đăng nhập (Google / email), khách thì bị đổi về 🐱
+--  • chibi c:1 … c:9 : chỉ tài khoản đã đăng nhập (Google / email), khách thì bị đổi về 🐱
 --  • VIP v:1         : chỉ đúng 1 tài khoản Google kieule.257078@gmail.com
 -- =========================================================
 create or replace function public.guard_chibi_avatar()
@@ -242,7 +242,7 @@ begin
     select u.is_anonymous, lower(u.email), u.raw_app_meta_data -> 'providers'
       into anon, mail, prov
       from auth.users u where u.id = auth.uid();
-    if new.avatar like 'c:%' and (new.avatar !~ '^c:[1-8]$' or coalesce(anon, true)) then
+    if new.avatar like 'c:%' and (new.avatar !~ '^c:[1-9]$' or coalesce(anon, true)) then
       new.avatar := '🐱';
     end if;
     if new.avatar like 'v:%' and not (new.avatar = 'v:1' and coalesce(anon, true) = false

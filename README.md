@@ -191,6 +191,6 @@ Các file liên quan:
 
 ### Ảnh đại diện
 - **18 thú chibi** (miễn phí, ai cũng dùng): tấm `img/animals.webp`, 18 ô theo thứ tự chuột, trâu, hổ, mèo, rồng, rắn, ngựa, dê, khỉ, gà, chó, heo, thỏ, gấu trúc, chim cánh cụt, gấu, ếch, cáo. Giá trị lưu `a:1` … `a:18`. Người cũ đang dùng emoji (🐱, 🐰…) tự hiện thành thú tương ứng.
-- **8 chibi** (`c:1` … `c:8`, 8 ô đầu của `img/chibi.webp`): chỉ tài khoản đã đăng nhập Google hoặc email.
+- **9 chibi** (`c:1` … `c:9`; trong `img/chibi.webp` là ô 1–8 và ô 10): chỉ tài khoản đã đăng nhập Google hoặc email.
 - **Ảnh VIP** (`v:1`, ô thứ 9 của `img/chibi.webp`): chỉ đúng 1 tài khoản Google. Trên web chỉ lưu mã băm SHA-256 của email (`VIP_HASH` trong `js/app.js`), không ghi email thật.
 - Máy chủ kiểm tra lại cả hai loại trên: cuối `schema.sql` có trigger `guard_chibi_avatar`, ai không đủ quyền thì bị đổi về 🐱.

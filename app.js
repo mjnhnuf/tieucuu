@@ -2539,22 +2539,29 @@
   };
   let toastTimer;
   function toast(msg, ms = 2600) {
-    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    const t = $('#toast');
+    // đang mở hộp thoại (hồ sơ, cửa hàng…) thì đưa thông báo vào trong hộp để không bị lớp nền che, và hiện ở phía trên
+    const dlg = [...document.querySelectorAll('dialog[open]')].pop();
+    const host = dlg || document.body;
+    if (t.parentNode !== host) host.appendChild(t);
+    t.classList.toggle('in-modal', !!dlg);
+    t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const avatarOf = p => (p && p.avatar) || '🐱';
   // ảnh đại diện chibi: giá trị dạng "c:1".."c:8", nằm chung tấm img/chibi.webp (8 ô). Chỉ tài khoản đã đăng nhập (Google/email) mới dùng được
-  const CHIBI_N = 8;
-  const isChibi = a => /^c:[1-8]$/.test(a || '');
+  const CHIBI_N = 9;
+  const isChibi = a => /^c:[1-9]$/.test(a || '');
   // ảnh VIP "v:1" (ô thứ 9 của chibi.webp): chỉ 1 tài khoản Google được dùng. Web chỉ lưu mã băm SHA-256 của email, máy chủ kiểm tra lại
   const VIP_HASH = '64db992b3e16c7fc36a79757d8bd121d9a726812cbed81ba5c73622170748449';
   const isVip = a => a === 'v:1';
   const animalNo = a => { const m = /^a:(\d{1,2})$/.exec(a || ''); if (m && +m[1] >= 1 && +m[1] <= 18) return +m[1]; const i = ANIMAL_EMO.indexOf(a); return i >= 0 ? i + 1 : (LEGACY_AV[a] || 0); };
   const normAv = a => { const k = animalNo(a); return k ? 'a:' + k : (a || 'a:4'); };
   const avIn = a => {
-    if (isChibi(a)) return `<i class="chibi" style="background-position:${(+a.slice(2) - 1) * 100 / 8}% 0"></i>`;
-    if (isVip(a)) return '<i class="chibi" style="background-position:100% 0"></i>';
+    // chibi.webp có 10 ô: c:1..c:8 (ô 0-7), VIP (ô 8), c:9 (ô 9)
+    if (isChibi(a)) { const n = +a.slice(2), cell = n <= 8 ? n - 1 : 9; return `<i class="chibi" style="background-position:${cell * 100 / 9}% 0"></i>`; }
+    if (isVip(a)) return `<i class="chibi" style="background-position:${800 / 9}% 0"></i>`;
     const k = animalNo(a || '🐱');
     return k ? `<i class="chibi ani" style="background-position:${(k - 1) * 100 / 17}% 0"></i>` : esc(a);
   };
@@ -2904,6 +2911,7 @@
       const g = GAMES.find(x => x.id === b.dataset.game);
       closeModal('#dlgGames');
       if (!g.ready) return toast(`${g.name} sắp ra mắt, bạn chờ nhé!`);
+      if (App.busy === 'room' && Room.current) return Room.current.changeGame(g.id);   // đổi game ngay trong phòng
       setGame(g.id); window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
@@ -2954,8 +2962,9 @@
   }
   function setBusy(b) {
     App.busy = b;
+    if (!b) $('#btnGamePicker').classList.remove('no-switch');
     $$('#modeTabs button').forEach(x => { x.disabled = !!b && !x.classList.contains('active'); });
-    $('#btnGamePicker').disabled = !!b;
+    $('#btnGamePicker').disabled = b === 'queue';   // trong phòng vẫn mở được để chủ phòng đổi game
   }
 
   function refreshUserUI() {
@@ -4848,6 +4857,21 @@
       } else Net.announce(null);
     }
 
+    // chủ phòng đổi game khi đang ở phòng chờ: cả phòng chuyển theo, không ai phải rời phòng
+    changeGame(id) {
+      const g = GAMES.find(x => x.id === id && x.ready);
+      if (!g || id === App.game.id) return;
+      if (this.opts.quick) return toast('Trận ghép nhanh không đổi game được');
+      if (!this.isHost) return toast('Chỉ chủ phòng được đổi game');
+      if (!this.state || this.state.status !== 'waiting') return toast('Đang chơi, hết ván rồi đổi game nhé');
+      const cap = capOf(g.kind);
+      if (this.members.length > cap) return toast(`${g.name} chơi tối đa ${cap} người, phòng đang có ${this.members.length} người`);
+      setGame(id, true);
+      const s = { ...this.newWaiting(), players: this.members.slice(0, MAXP).map(m => ({ id: m.id, name: m.name, avatar: m.avatar, frame: m.frame || '', isBot: false, alive: true, score: 0 })) };
+      if (s.kind === 'chain') this.ensureDict(s.lang).catch(() => {});
+      this.addChat(null, `Đã đổi sang ${g.name}`);
+      Sfx.ok(); this.setState(s);
+    }
     hostSettings(p) {
       if (!this.state || this.state.status === 'playing') return;
       const s = { ...this.state };
@@ -5411,7 +5435,10 @@
       if (this.closed || (!fromSelf && this.isHost)) return;
       const prev = this.state; this.state = state;
       if (state.status === 'ended' && backIn) this.backLocal = Date.now() + backIn;
-      if (state.game && state.game !== App.game.id) setGame(state.game, true);
+      if (state.game && state.game !== App.game.id) {
+        setGame(state.game, true);
+        if (prev && prev.game && prev.game !== state.game) { const g = GAMES.find(x => x.id === state.game); if (g) { this.addChat(null, `Chủ phòng đã đổi sang ${g.name}`); toast(`Phòng đã đổi sang ${g.name}`); } }
+      }
       if (state.status === 'waiting') {
         if (this.view !== 'room') { this.view = 'room'; closeModal('#dlgResult'); showView('room'); Play.stopTimer(); QuizUI.stop(); }
         this.renderRoom(); return;
@@ -5628,6 +5655,7 @@
 
     renderRoom() {
       const s = this.state;
+      $('#btnGamePicker').classList.toggle('no-switch', !this.isHost || !!this.opts.quick);
       const turnS = s ? s.turnMs / 1000 : (CFG.defaultTurnSeconds || 20);
       const hostId = this.members[0] && this.members[0].id;
       const cells = [], cap = capOf(s ? s.kind : App.kind);
@@ -5853,8 +5881,11 @@
     if (/Anonymous sign-ins are disabled/i.test(m)) return 'Chưa bật "Anonymous sign-ins" trong Supabase (xem README).';
     if (/Invalid login credentials/i.test(m)) return 'Sai email hoặc mật khẩu.';
     if (/already registered|already been registered/i.test(m)) return 'Email này đã được đăng ký.';
-    if (/provider is not enabled/i.test(m)) return 'Chưa bật đăng nhập Google trong Supabase (xem README).';
-    if (/Manual linking is disabled/i.test(m)) return 'Chưa bật "Manual linking" trong Supabase (xem README).';
+    if (/provider is not enabled|Unsupported provider/i.test(m)) return 'Web chưa bật đăng nhập Google (chủ web cần cấu hình Google trong Supabase).';
+    if (/Manual linking is disabled/i.test(m)) return 'Web chưa cho gắn tài khoản (chủ web cần bật "Allow manual linking" trong Supabase).';
+    if (/rate limit|too many/i.test(m)) return 'Gửi email quá nhiều lần, chờ khoảng 1 giờ rồi thử lại nhé.';
+    if (/Email logins are disabled|Signups not allowed/i.test(m)) return 'Web chưa bật đăng nhập bằng email (chủ web cần bật trong Supabase).';
+    if (/invalid.*email|Unable to validate email/i.test(m)) return 'Email không hợp lệ, kiểm tra lại giúp mình nhé.';
     if (/Password should be/i.test(m)) return 'Mật khẩu cần ít nhất 6 ký tự.';
     return m;
   }
@@ -5862,7 +5893,7 @@
   /* ================= Gắn sự kiện ================= */
   function bind() {
     const name = CFG.appName || 'Tieu Cuu';
-    $('#brandName').textContent = name; document.title = name + "'s game";
+    $('#brandName').textContent = name; document.title = name + "'s Game";
     $('#brandLink').onclick = e => { e.preventDefault(); location.reload(); };
 
     $$('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -5938,7 +5969,16 @@
     $('#btnMute').onclick = () => { Settings.v.sound = !Settings.v.sound; Settings.save(); };
 
     // Khung game
-    $('#btnGamePicker').onclick = () => { if (App.busy) return toast('Hãy rời phòng trước khi đổi game'); openModal('#dlgGames'); };
+    $('#btnGamePicker').onclick = () => {
+      if (App.busy === 'queue') return toast('Hãy hủy tìm trận trước khi đổi game');
+      const r = Room.current;
+      if (App.busy === 'room' && r) {
+        if (r.opts.quick) return toast('Trận ghép nhanh không đổi game được');
+        if (!r.isHost) return toast('Chỉ chủ phòng được đổi game');
+        if (r.state && r.state.status !== 'waiting') return toast('Đang chơi, hết ván rồi đổi game nhé');
+      }
+      openModal('#dlgGames');
+    };
     $('#btnHelp').onclick = () => { $('#helpBody').innerHTML = helpHtml(); openModal('#dlgHelp'); };
     $$('#modeTabs button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 

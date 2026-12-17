@@ -1357,7 +1357,7 @@ body.dark .tabs3 button.active { color: var(--accent); }
 @media (max-width: 760px) { .logo img { width: 46px; height: 46px; margin: -4px 0; } }
 
 /* =================== Ảnh đại diện chibi (tài khoản đã đăng nhập) =================== */
-.chibi { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff url(chibi.webp) 0 0 / 900% 100% no-repeat; }
+.chibi { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff url(chibi.webp) 0 0 / 1000% 100% no-repeat; }
 .chibi.ani { background-image: url(animals.webp); background-size: 1800% 100%; }
 .av:has(.chibi) { overflow: hidden; padding: 0; }
 .fig .chibi { width: 1.25em; height: 1.25em; display: inline-block; vertical-align: middle; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
@@ -1394,3 +1394,68 @@ body.dark .tabs3 button.active { color: var(--accent); }
 .avatar-pick .vip-pick .chibi { box-shadow: 0 0 0 2px #ffc83d, 0 0 10px rgba(255, 184, 0, .55); }
 .avatar-pick .vip-pick.locked .chibi { filter: none; opacity: .75; }
 .avatar-pick .vip-pick .lock { top: -2px; bottom: auto; right: -2px; }
+
+/* thông báo khi đang mở hộp thoại: hiện ở phía trên, nổi trên mọi thứ */
+.toast.in-modal { top: calc(14px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -160%); max-width: min(92vw, 520px); z-index: 10; box-shadow: 0 12px 30px rgba(58, 18, 48, .35); }
+.toast.in-modal.show { transform: translate(-50%, 0); }
+/* 2 sticker trang chủ: góc trên dời sang trái, tránh nút "?" */
+.deco .d1 { width: 84px; top: -22px; right: 150px; transform: rotate(7deg); }
+@media (max-width: 900px) { .deco .d1 { width: 58px; top: -30px; right: 74px; } }
+
+/* =================== Thanh trên: nút có icon tròn màu =================== */
+.top-actions { gap: 8px; }
+.top-actions .tbtn {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 6px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 14.5px; font-weight: 700;
+  box-shadow: 0 1px 0 rgba(58, 18, 48, .04); transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.top-actions .tbtn:hover { border-color: var(--line-strong); transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(58, 18, 48, .35); filter: none; }
+.top-actions .tbtn:active { transform: translateY(0); }
+.tic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex: none; color: #fff; font-style: normal; }
+.tic svg { width: 18px; height: 18px; color: inherit !important; }
+.tic-shop { background: linear-gradient(135deg, #ff8ab8, #ff4f8b); }
+.tic-rank { background: linear-gradient(135deg, #ffd65c, #ffaa00); color: #6b4300; }
+.tic-chat { background: #fff; color: #ff4f8b; }
+.tic-set { background: var(--soft); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+/* cửa hàng: số cừu trong viên thuốc nhỏ */
+.top-actions .sheep-btn { background: var(--card); border: 1px solid var(--line); padding-right: 6px; }
+.sheep-pill { display: inline-flex; align-items: center; gap: 4px; background: #fff4d6; color: #6b4300; border-radius: 999px; padding: 4px 10px 4px 7px; font-weight: 800; font-size: 14px; }
+.sheep-pill .sheep-ic { font-size: 16px; line-height: 1; }
+body.dark .sheep-pill { background: #3d3115; color: #ffe08a; }
+.tbtn .sheep-pill span, .tbtn.sheep-btn .sheep-pill span { display: inline !important; }
+/* trò chuyện: nút nổi bật màu hồng */
+.top-actions .tbtn-strong { background: linear-gradient(135deg, #ff6fa5, #ff3d84); border-color: transparent; color: #fff; box-shadow: 0 6px 16px -8px #ff3d84; }
+.top-actions .tbtn-strong:hover { border-color: transparent; box-shadow: 0 10px 22px -10px #ff3d84; }
+body.dark .top-actions .tbtn-strong { background: linear-gradient(135deg, #ff6fa5, #ff3d84); }
+/* cài đặt: chỉ icon */
+.top-actions .tbtn.icon { padding: 0 5px; width: 44px; justify-content: center; }
+.top-actions .tbtn-install { background: var(--yellow); border-color: transparent; color: #4a2a00; padding: 0 14px; }
+.top-actions .tbtn .dot { top: -2px; right: -2px; }
+@media (max-width: 760px) {
+  .top-actions { gap: 4px; }
+  .top-actions .tbtn { height: 40px; padding: 0 4px; gap: 4px; }
+  .top-actions .tbtn > span { display: none; }
+  .top-actions .sheep-btn { padding: 0 4px 0 4px; }
+  .top-actions .tbtn.icon { width: 40px; }
+  .tic { width: 30px; height: 30px; }
+  .sheep-pill { padding: 3px 8px 3px 5px; font-size: 13px; }
+  .top-actions .tbtn-install { padding: 0 9px; }
+}
+@media (max-width: 400px) { .top-actions .tbtn:not(.sheep-btn):not(.icon) { padding: 0 3px; } .sheep-btn .tic-shop { display: none; } }
+
+/* tiêu đề game: có mũi tên, bấm để đổi game (trong phòng chờ thì chủ phòng đổi được luôn) */
+.game-select { cursor: pointer; padding: 4px 10px 4px 4px; margin-left: -4px; border-radius: 18px; transition: background .15s; }
+.game-select:hover:not(:disabled) { background: var(--soft); }
+.game-select .chev { display: grid; place-items: center; width: 30px; height: 30px; margin-left: 6px; padding: 5px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-d); transition: transform .2s; flex: none; align-self: center; }
+.game-select:hover:not(:disabled) .chev { transform: translateY(2px); }
+.game-select:disabled { cursor: default; opacity: 1; }
+.game-select:disabled .chev { display: none; }
+body.dark .game-select .chev { color: var(--accent); }
+.game-select.no-switch .chev { display: none; } .game-select.no-switch { cursor: default; } .game-select.no-switch:hover { background: transparent; }
+@media (max-width: 760px) {
+  .gs-text b { font-size: 21px; white-space: nowrap; }
+  .game-select { min-width: 0; }
+  .gs-text { min-width: 0; }
+  .gs-text b { overflow: hidden; text-overflow: ellipsis; }
+  .game-select .chev { width: 26px; height: 26px; padding: 4px; margin-left: 4px; }
+}
