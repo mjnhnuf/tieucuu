@@ -1703,3 +1703,73 @@ html { touch-action: manipulation; }
 .ot-board, .ot-c, #otPlay, .g2-board, .sd-board, .xq-board, .ca-board { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.ot-immersive #otPlay { touch-action: none; overscroll-behavior: none; }
 body.ot-immersive { overscroll-behavior: none; }
+
+/* =================== Bạn bè =================== */
+.tic-friend { background: linear-gradient(135deg, #7ed7c1, #2fae8f); }
+.top-actions .tbtn { position: relative; }
+.tbtn .badge, .tabs3 .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #ff3d6e; color: #fff; font: 800 11px/18px 'Be Vietnam Pro', sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--card); }
+.tabs3 button { position: relative; }
+.tabs3 .badge { position: static; display: inline-block; margin-left: 4px; vertical-align: 1px; box-shadow: none; }
+.av.xl { width: 84px; height: 84px; font-size: 44px; border-width: 4px; }
+#dlgFriends { width: min(460px, 94vw); }
+.fr-body { min-height: 200px; max-height: min(60vh, 520px); overflow-y: auto; margin-top: 10px; }
+.fr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fr-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); }
+.fr-who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.fr-av { position: relative; flex: none; }
+.fr-dot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #b9b2bf; box-shadow: 0 0 0 2px var(--card); }
+.fr-dot.on { background: #22c55e; }
+.fr-info { min-width: 0; display: grid; } .fr-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; } .fr-info small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr-act { display: flex; gap: 5px; flex: none; }
+.fr-sub { margin: 12px 0 6px; font-weight: 800; font-size: 13px; color: var(--muted); }
+.fr-empty { text-align: center; padding: 26px 10px; display: grid; gap: 6px; justify-items: center; }
+.fr-empty b { font-size: 16px; }
+.fr-note { margin-top: 12px; }
+.fr-blocked { margin-top: 12px; } .fr-blocked summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.fr-code { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px dashed var(--accent-line); margin-bottom: 10px; }
+.fr-code small { color: var(--muted); font-size: 12px; } .fr-code b { font: 800 20px 'Baloo 2', sans-serif; letter-spacing: 2px; color: var(--accent-d); flex: 1; }
+.fr-find { margin-bottom: 8px; } .fr-find input { text-transform: uppercase; letter-spacing: 1px; }
+.fr-tag { color: #16a34a; font-weight: 700; }
+#onlineList li.clickable, .cmsg [data-card] { cursor: pointer; }
+#dlgPlayer { width: min(360px, 92vw); }
+.pc-card { display: grid; justify-items: center; gap: 6px; text-align: center; margin: 6px 0 14px; } .pc-card b { font-size: 18px; }
+.pc-actions { display: grid; gap: 8px; }
+.btn.danger { color: var(--red, #e5484d); }
+.fx-pop-extra { margin-bottom: 8px; }
+
+/* lời mời vào phòng */
+.invite-pop { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 62; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px;
+  background: var(--card); border: 2px solid var(--accent-line); box-shadow: 0 16px 40px -16px rgba(58, 18, 48, .5); width: min(440px, 94vw); animation: invIn .3s cubic-bezier(.3, 1.4, .5, 1); }
+.invite-pop .ip-txt { flex: 1; min-width: 0; display: grid; } .invite-pop .ip-txt small { color: var(--muted); font-size: 12.5px; }
+@keyframes invIn { from { transform: translate(-50%, -20px); opacity: 0; } }
+
+/* =================== Voice chat =================== */
+.vdock { position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 45; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 10px 28px -12px rgba(58, 18, 48, .45); }
+.vd-peers { display: flex; align-items: center; padding: 0 2px; max-width: 46vw; overflow-x: auto; scrollbar-width: none; }
+.vd-peers:empty { display: none; }
+.vd-peer { position: relative; border: 0; background: none; padding: 0; margin-left: -6px; cursor: pointer; border-radius: 50%; transition: transform .15s; }
+.vd-peer:first-child { margin-left: 0; }
+.vd-peer .av { box-shadow: 0 0 0 2px var(--card); transition: box-shadow .12s; }
+.vd-peer.talk { z-index: 2; transform: translateY(-2px); }
+.vd-peer.talk .av { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #22c55e, 0 0 12px 2px rgba(34, 197, 94, .7); }
+.vd-peer.muted .av { filter: grayscale(1); opacity: .55; }
+.vd-peer.bad .av { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #f59e0b; }
+.vd-nomic { position: absolute; right: -3px; bottom: -3px; font-size: 10px; font-style: normal; background: var(--card); border-radius: 50%; width: 15px; height: 15px; display: grid; place-items: center; }
+.vd-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; background: var(--soft); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); transition: background .15s, color .15s, transform .1s; }
+.vd-btn:active { transform: scale(.94); }
+.vd-btn svg { width: 22px; height: 22px; } .vd-btn .on { display: none; } .vd-btn.on .on { display: block; } .vd-btn.on .off { display: none; }
+#btnVMic.on { background: linear-gradient(135deg, #34d399, #16a34a); color: #fff; box-shadow: 0 6px 14px -6px #16a34a; }
+#btnVSpk.on { background: linear-gradient(135deg, #7aa7ff, #3b6cf0); color: #fff; box-shadow: 0 6px 14px -6px #3b6cf0; }
+body.ot-immersive .vdock { display: none; }
+@media (max-width: 760px) { .vdock { right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); } .vd-btn { width: 40px; height: 40px; } .vd-peers { max-width: 40vw; } }
+/* thanh trên điện thoại: đủ chỗ cho nút Bạn bè */
+@media (max-width: 480px) {
+  .brand-name { display: none; }
+  .top-actions { gap: 3px; }
+  .top-actions .tbtn { height: 38px; }
+  .top-actions .tbtn.icon { width: 38px; }
+  .tic { width: 28px; height: 28px; } .tic svg { width: 16px; height: 16px; }
+  .sheep-pill { padding: 3px 8px 3px 5px; font-size: 13px; }
+}
+body.has-vdock .stage { padding-bottom: 76px; }

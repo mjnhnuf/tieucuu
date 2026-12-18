@@ -27,6 +27,9 @@ window.APP_CONFIG = {
   caroSecondOptions: [20, 30, 45],
   g2048Seconds: 180,              // 2048 online: thời gian đua (giây)
   g2048SecondOptions: [120, 180, 300],
+  // Voice chat: máy chủ STUN/TURN. Để trống là dùng STUN miễn phí của Google/Cloudflare.
+  // Nếu một số người dùng 4G không nghe được nhau, thêm máy chủ TURN (vd. gói miễn phí của Metered/Cloudflare):
+  // iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'turn:...', username: '...', credential: '...' }],
   onetSeconds: 360,               // Nối Thú: thời gian mỗi màn (giây), màn nào cũng như nhau
   web3formsKey: 'c6dbc94d-a24a-4046-bea0-8f23fd5218ed',              // khóa Web3Forms (web3forms.com) để góp ý gửi về email. Có khóa này thì không dùng FormSubmit nữa
   feedbackEmail: 'nam26404@gmail.com',             // email nhận góp ý (qua formsubmit.co). Lần đầu có người gửi, FormSubmit gửi thư xác nhận, bấm Activate là xong

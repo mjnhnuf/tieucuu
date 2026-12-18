@@ -2951,10 +2951,11 @@
   const Pop = {
     el: null,
     close() { if (this.el) { this.el.remove(); this.el = null; document.removeEventListener('pointerdown', this.onDoc, true); } },
-    open(anchor, title, items, onPick, emptyText) {
+    open(anchor, title, items, onPick, emptyText, extra) {
       this.close();
       const d = document.createElement('div'); d.className = 'fx-pop';
       d.innerHTML = `<div class="fx-pop-head"><b>${A.esc(title)}</b><button class="close" data-x>✕</button></div>
+        ${extra ? `<button class="btn btn-ghost sm wide fx-pop-extra" data-extra>${A.esc(extra.label)}</button>` : ''}
         <div class="fx-pop-grid">${items.map(i => `<button data-id="${i.id}" title="${A.esc(i.name)}"><span>${i.e}</span><small>${A.esc(i.name)}</small></button>`).join('')}</div>
         <button class="btn btn-ghost sm wide" data-shop>🛒 Mua thêm ở cửa hàng</button>`;
       document.body.appendChild(d); this.el = d;
@@ -2966,6 +2967,7 @@
       d.querySelector('[data-x]').onclick = () => this.close();
       d.querySelector('[data-shop]').onclick = () => { this.close(); Shop.open(items[0] ? items[0].kind : 'throw'); };
       d.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { this.close(); onPick(b.dataset.id); });
+      if (extra) d.querySelector('[data-extra]').onclick = () => { this.close(); extra.onClick(); };
       if (!items.length) d.querySelector('.fx-pop-grid').innerHTML = `<p class="muted small center">${emptyText || 'Chưa có món nào'}</p>`;
       this.onDoc = e => { if (this.el && !this.el.contains(e.target)) this.close(); };
       setTimeout(() => document.addEventListener('pointerdown', this.onDoc, true), 0);
@@ -3035,13 +3037,13 @@
       FX.throwItem(id, '__shopfrom', '__shopme', st.closest('dialog'));
     },
     // ném vào người chơi khác (gọi từ app khi bấm ảnh đại diện)
-    throwMenu(anchor, toName, onPick) {
+    throwMenu(anchor, toName, onPick, extra) {
       const owned = CATALOG.filter(i => i.kind === 'throw' && Wallet.owns(i.id));
       Pop.open(anchor, `Ném gì vào ${toName}?`, owned, id => {
         const now = Date.now();
         if (now - this.lastThrow < 1500) return A.toast('Từ từ thôi ní, ném chậm lại xíu 😆');
         this.lastThrow = now; onPick(id);
-      });
+      }, null, extra);
     },
     stickerMenu(anchor, onPick) {
       const owned = CATALOG.filter(i => i.kind === 'sticker' && Wallet.owns(i.id));
@@ -3462,7 +3464,7 @@
   function setGame(id, force = false) {
     const g = GAMES.find(x => x.id === id && x.ready); if (!g) return;
     if (App.busy && !force) return toast('Hãy rời phòng hoặc hủy tìm trận trước');
-    App.game = g; store.set('hp_game', g.id);
+    App.game = g; store.set('hp_game', g.id); setTimeout(() => Net.retrack(), 0);
     document.body.dataset.game = g.theme;
     $('#curGameIcon').innerHTML = g.icon; $('#curGameName').textContent = g.name; $('#curGameTag').textContent = g.tag;
     renderGameLists();
@@ -5682,8 +5684,16 @@
 
   /* ================= Mạng: online, chat chung, danh sách phòng ================= */
   const Net = {
-    global: null, lobby: null, online: [], rooms: [], chatOpen: false, unread: false, announced: null,
-    meta() { return { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '', at: this.at || (this.at = Date.now()) }; },
+    global: null, lobby: null, online: [], rooms: [], chatOpen: false, unread: false, announced: null, people: new Map(),
+    meta() {
+      const r = Room.current;
+      return { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '', at: this.at || (this.at = Date.now()),
+        g: App.game.id, r: r && !r.opts.quick && r.verified ? r.code : '', gu: !!Auth.user.isGuest };
+    },
+    ping(type, to, extra = {}) {
+      if (!this.global || !Auth.user) return;
+      this.global.send({ type: 'broadcast', event: 'ping', payload: { type, to, from: { id: Auth.user.id, name: Auth.user.name, avatar: avatarOf(Auth.user), frame: Auth.user.frame || '' }, ...extra } });
+    },
     start() {
       if (!ONLINE || !Auth.user || this.global) return;
       const sb = Auth.sb;
@@ -5692,10 +5702,13 @@
         .on('presence', { event: 'sync' }, () => {
           const st = this.global.presenceState();
           this.online = Object.values(st).map(a => a[0]).filter(Boolean);
+          this.online.forEach(u => this.people.set(u.id, u));
+          if ($('#dlgFriends').open) Friends.render();
           $('#onlineCount').textContent = this.online.length; $('#onlineCount2').textContent = this.online.length;
           this.renderOnline();
         })
         .on('broadcast', { event: 'msg' }, ({ payload }) => this.addMsg(payload))
+        .on('broadcast', { event: 'ping' }, ({ payload }) => Friends.onPing(payload))
         .subscribe(st => { if (st === 'SUBSCRIBED') this.global.track(this.meta()); });
       this.lobby = sb.channel('hp-rooms', { config: { presence: { key: 'v-' + Auth.user.id } } });
       this.lobby
@@ -5709,7 +5722,7 @@
       try { if (this.global) Auth.sb.removeChannel(this.global); if (this.lobby) Auth.sb.removeChannel(this.lobby); } catch { /* bỏ qua */ }
       this.global = this.lobby = null; this.online = []; this.rooms = [];
     },
-    retrack() { if (this.global) this.global.track(this.meta()); },
+    retrack() { if (this.global && Auth.user) this.global.track(this.meta()); },
     announce(room) {   // chủ phòng báo phòng đang chờ (null = gỡ khỏi danh sách)
       this.announced = room;
       if (!this.lobby) return;
@@ -5726,7 +5739,7 @@
       $$('#openRooms [data-join]').forEach(b => b.onclick = () => Room.join(b.dataset.join));
     },
     renderOnline() {
-      $('#onlineList').innerHTML = this.online.map(u => `<li><span class="av sm">${avIn(u.avatar || '🐱')}</span>${esc(u.name)}${u.id === Auth.user?.id ? ' (bạn)' : ''}</li>`).join('');
+      $('#onlineList').innerHTML = this.online.map(u => `<li data-card="${esc(u.id)}" class="${u.id !== Auth.user?.id ? 'clickable' : ''}"><span class="av sm">${avIn(u.avatar || '🐱')}</span>${esc(u.name)}${u.id === Auth.user?.id ? ' (bạn)' : Friends.isFriend(u.id) ? ' <small class="fr-tag">bạn bè</small>' : ''}</li>`).join('');
     },
     async openChat() {
       $('#chatPanel').classList.add('open'); $('#chatPanel').setAttribute('aria-hidden', 'false');
@@ -5751,7 +5764,9 @@
     addMsg(m, silent) {
       const log = $('#globalChatLog');
       const mine = Auth.user && m.id === Auth.user.id;
-      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm ${frameCls(m.frame)}">${avIn(m.avatar || '🐱')}</span>
+      if (m.id && Friends.isBlocked(m.id)) return;
+      if (m.id) this.people.set(m.id, { id: m.id, name: m.name, avatar: m.avatar, frame: m.frame });
+      log.insertAdjacentHTML('beforeend', `<div class="cmsg ${mine ? 'mine' : ''}"><span class="av sm ${frameCls(m.frame)}" ${m.id && !mine ? `data-card="${esc(m.id)}"` : ''}>${avIn(m.avatar || '🐱')}</span>
         <div class="body"><span class="who">${esc(m.name)}</span><div class="bubble">${esc(m.text)}</div><time>${fmtTime(m.at)}</time></div></div>`);
       while (log.children.length > 120) log.firstChild.remove();
       log.scrollTop = log.scrollHeight;
@@ -5825,6 +5840,382 @@
    */
   // phòng cờ tướng chỉ 2 người, các game khác tối đa MAXP
   const capOf = kind => kind === 'xq' || kind === 'gw' || kind === 'caro' ? 2 : kind === 'g2048' ? 4 : kind === 'ludo' || kind === 'tp' ? 4 : MAXP;
+  /* ================= Bạn bè ================= */
+  const friendCode = id => String(id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
+  const errText = e => String((e && (e.message || e.error_description)) || e || 'Có lỗi, thử lại nhé').replace(/^.*exception:\s*/i, '');
+  const Friends = {
+    rows: [], slots: 10, tab: 'list', found: null, missing: false,
+    can() { return ONLINE && !!Auth.user && !Auth.user.isGuest && !String(Auth.user.id).startsWith('local-'); },
+    get friends() { return this.rows.filter(r => r.status === 'accepted'); },
+    get incoming() { return this.rows.filter(r => r.status === 'pending' && !r.outgoing); },
+    get outgoing() { return this.rows.filter(r => r.status === 'pending' && r.outgoing); },
+    get blocked() { return this.rows.filter(r => r.status === 'blocked'); },
+    rel(id) { const r = this.rows.find(x => x.id === id); return !r ? '' : r.status === 'pending' ? (r.outgoing ? 'out' : 'in') : r.status; },
+    isFriend(id) { return this.rel(id) === 'accepted'; },
+    isBlocked(id) { return this.rel(id) === 'blocked'; },
+    async load() {
+      if (!this.can()) { this.rows = []; this.badge(); return; }
+      try {
+        const [res, prof] = await Promise.all([Auth.sb.rpc('my_friends'), Auth.sb.from('profiles').select('friend_slots').eq('id', Auth.user.id).maybeSingle()]);
+        if (res.error) { this.missing = true; return; }
+        this.missing = false; this.rows = (res.data || []).map(r => ({ ...r, name: r.display_name }));
+        this.slots = (prof && prof.data && prof.data.friend_slots) || 10;
+      } catch { return; }
+      this.badge();
+      if ($('#dlgFriends').open) this.render();
+      Voice.ui();
+    },
+    badge() {
+      const n = this.incoming.length;
+      $('#friendBadge').hidden = !n; $('#friendBadge').textContent = n;
+      $('#frReqBadge').hidden = !n; $('#frReqBadge').textContent = n;
+    },
+    open(tab) {
+      if (!Auth.user) return openModal('#dlgWelcome');
+      this.tab = tab || (this.incoming.length ? 'req' : 'list');
+      openModal('#dlgFriends'); this.render(); this.load();
+    },
+    onlineOf(id) { return Net.online.find(u => u.id === id); },
+    statusText(u) {
+      if (!u) return 'Offline';
+      const g = GAMES.find(x => x.id === u.g);
+      return (u.r ? 'Đang trong phòng' : 'Đang online') + (g ? ' · ' + g.short : '');
+    },
+    row(p, actions, sub) {
+      const on = this.onlineOf(p.id);
+      return `<li class="fr-row"><button class="fr-who" data-card="${esc(p.id)}"><span class="fr-av">${avH(p, 'sm')}<i class="fr-dot ${on ? 'on' : ''}"></i></span>
+        <span class="fr-info"><b>${esc(p.name)}</b><small>${sub != null ? sub : this.statusText(on)}</small></span></button><span class="fr-act">${actions}</span></li>`;
+    },
+    render() {
+      $$('#frTabs button').forEach(b => b.classList.toggle('active', b.dataset.ft === this.tab));
+      const body = $('#frBody');
+      $('#frSlots').textContent = this.can() ? `${this.friends.length}/${this.slots} bạn` : '';
+      if (!ONLINE) { body.innerHTML = `<p class="muted center">${offlineHtml()}</p>`; return; }
+      if (!this.can()) {
+        body.innerHTML = `<div class="fr-empty"><b>Đăng nhập để kết bạn</b><p class="muted small">Tài khoản khách không kết bạn được (xóa trình duyệt là mất). Gắn Google hoặc email trong Hồ sơ rồi quay lại nhé.</p><button class="btn btn-accent" id="frGoProfile">Mở hồ sơ</button></div>`;
+        $('#frGoProfile').onclick = () => { closeModal('#dlgFriends'); openProfile(); };
+        return;
+      }
+      if (this.missing) { body.innerHTML = '<p class="muted center small">Máy chủ chưa bật tính năng kết bạn (chưa chạy file friends.sql trên Supabase).</p>'; return; }
+      const r = Room.current, inRoom = r && !r.opts.quick && r.verified;
+      if (this.tab === 'list') {
+        const fr = this.friends.slice().sort((a, b) => (!!this.onlineOf(b.id)) - (!!this.onlineOf(a.id)));
+        body.innerHTML = (fr.length ? `<ul class="fr-list">${fr.map(p => {
+          const on = this.onlineOf(p.id); let act = '';
+          if (on && on.r && (!r || r.code !== on.r)) act += `<button class="btn btn-green sm" data-joinf="${esc(p.id)}">Vào cùng</button>`;
+          if (on && inRoom && (!on.r || on.r !== r.code)) act += `<button class="btn btn-accent sm" data-inv="${esc(p.id)}">Mời</button>`;
+          return this.row(p, act);
+        }).join('')}</ul>` : `<div class="fr-empty"><b>Chưa có bạn nào</b><p class="muted small">Bấm vào ảnh đại diện người chơi trong phòng, hoặc dùng mã kết bạn ở tab "Thêm bạn".</p></div>`)
+          + (this.blocked.length ? `<details class="fr-blocked"><summary>Đã chặn (${this.blocked.length})</summary><ul class="fr-list">${this.blocked.map(p => this.row(p, `<button class="btn btn-ghost sm" data-unblock="${esc(p.id)}">Bỏ chặn</button>`, 'Đã chặn')).join('')}</ul></details>` : '')
+          + `<p class="muted small center fr-note">Mỗi tài khoản kết được tối đa ${this.slots} bạn.</p>`;
+      } else if (this.tab === 'req') {
+        const inc = this.incoming, out = this.outgoing;
+        body.innerHTML = (inc.length ? `<p class="fr-sub">Lời mời gửi tới bạn</p><ul class="fr-list">${inc.map(p => this.row(p, `<button class="btn btn-green sm" data-acc="${esc(p.id)}">Đồng ý</button><button class="btn btn-ghost sm" data-dec="${esc(p.id)}">Từ chối</button>`)).join('')}</ul>` : '')
+          + (out.length ? `<p class="fr-sub">Bạn đã gửi</p><ul class="fr-list">${out.map(p => this.row(p, `<button class="btn btn-ghost sm" data-cancel="${esc(p.id)}">Hủy</button>`, 'Đang chờ đồng ý')).join('')}</ul>` : '')
+          + (!inc.length && !out.length ? '<div class="fr-empty"><b>Không có lời mời nào</b></div>' : '');
+      } else {
+        const others = Net.online.filter(u => u.id !== Auth.user.id && !u.gu && !this.rel(u.id)).slice(0, 12);
+        body.innerHTML = `<div class="fr-code"><small>Mã kết bạn của bạn</small><b>${friendCode(Auth.user.id)}</b><button class="btn btn-ghost sm" id="frCopy">Sao chép</button></div>
+          <form class="inline fr-find" id="frFind"><input id="frCode" maxlength="9" placeholder="Nhập mã kết bạn (8 ký tự)" autocomplete="off" /><button class="btn btn-dark sm">Tìm</button></form>
+          <div id="frFound"></div>
+          ${others.length ? `<p class="fr-sub">Đang online</p><ul class="fr-list">${others.map(u => this.row(u, `<button class="btn btn-accent sm" data-add="${esc(u.id)}">Kết bạn</button>`)).join('')}</ul>` : ''}`;
+        $('#frCopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(friendCode(Auth.user.id)).then(() => toast('Đã sao chép mã kết bạn'), () => {}); };
+        $('#frFind').onsubmit = async e => {
+          e.preventDefault();
+          const code = $('#frCode').value.replace(/[^0-9a-f]/gi, '');
+          if (code.length !== 8) return toast('Mã kết bạn gồm 8 ký tự');
+          const { data, error } = await Auth.sb.rpc('find_player', { p_code: code });
+          const p = !error && data && data[0];
+          $('#frFound').innerHTML = !p ? '<p class="muted small center">Không tìm thấy người chơi này</p>'
+            : p.id === Auth.user.id ? '<p class="muted small center">Đây là mã của bạn 😄</p>'
+              : `<ul class="fr-list">${this.row({ ...p, name: p.display_name }, this.rel(p.id) ? `<small class="muted">${{ accepted: 'Đã là bạn', out: 'Đã gửi lời mời', in: 'Đang chờ bạn đồng ý', blocked: 'Đã chặn' }[this.rel(p.id)]}</small>` : `<button class="btn btn-accent sm" data-add="${esc(p.id)}">Kết bạn</button>`)}</ul>`;
+          this.bind();
+        };
+      }
+      this.bind();
+    },
+    bind() {
+      const B = (sel, fn) => $$(`#frBody [${sel}]`).forEach(b => b.onclick = e => { e.stopPropagation(); fn(b.getAttribute(sel)); });
+      B('data-acc', id => this.accept(id)); B('data-dec', id => this.decline(id)); B('data-cancel', id => this.remove(id, null, true));
+      B('data-add', id => this.request(id)); B('data-unblock', id => this.unblock(id));
+      B('data-inv', id => this.invite(id)); B('data-joinf', id => this.joinFriend(id));
+      B('data-card', id => { const p = this.rows.find(x => x.id === id) || Net.people.get(id) || this.onlineOf(id); if (p) PlayerCard.open(p); });
+    },
+    async act(fn, args, okMsg) {
+      try {
+        const { data, error } = await Auth.sb.rpc(fn, args); if (error) throw error;
+        if (okMsg) toast(typeof okMsg === 'function' ? okMsg(data) : okMsg);
+        await this.load(); return data || 'ok';
+      } catch (e) { toast(errText(e), 3600); return null; }
+    },
+    guard() { if (this.can()) return true; toast('Gắn Google hoặc email trong Hồ sơ để kết bạn nhé', 3200); return false; },
+    async request(id) {
+      if (!this.guard()) return;
+      const r = await this.act('send_friend_request', { p_target: id }, d => ({ accepted: 'Hai bạn đã là bạn bè 🎉', already: 'Hai bạn đã là bạn rồi', pending: 'Đã gửi rồi, chờ người kia đồng ý nhé' }[d] || 'Đã gửi lời mời kết bạn 💌'));
+      if (r) Net.ping('frq', id); return r;
+    },
+    async accept(id) { const r = await this.act('respond_friend_request', { p_other: id, p_accept: true }, 'Đã thành bạn bè 🎉'); if (r) Net.ping('frq', id); return r; },
+    decline(id) { return this.act('respond_friend_request', { p_other: id, p_accept: false }, 'Đã từ chối lời mời'); },
+    async remove(id, name, isCancel) {
+      if (!isCancel && !confirm(`Hủy kết bạn với ${name || 'người này'}?`)) return;
+      const r = await this.act('remove_friend', { p_other: id }, isCancel ? 'Đã hủy lời mời' : 'Đã hủy kết bạn'); if (r) Net.ping('frq', id); return r;
+    },
+    async block(id, name) {
+      if (!this.guard()) return;
+      if (!confirm(`Chặn ${name || 'người này'}? Hai bạn sẽ không kết bạn được, bạn không nghe voice và không thấy tin nhắn của họ nữa.`)) return;
+      return this.act('block_user', { p_other: id }, `Đã chặn ${name || ''}`);
+    },
+    unblock(id) { return this.act('unblock_user', { p_other: id }, 'Đã bỏ chặn'); },
+    invite(id) {
+      const r = Room.current;
+      if (!r || r.opts.quick || !r.verified) return toast('Vào một phòng chơi với bạn bè trước rồi mời nhé');
+      Net.ping('inv', id, { code: r.code, game: (r.state && r.state.game) || App.game.id });
+      toast('Đã gửi lời mời vào phòng 📨');
+    },
+    joinFriend(id) { const u = this.onlineOf(id); if (!u || !u.r) return toast('Bạn này không còn trong phòng'); closeModal('#dlgFriends'); goRoom(u.r, u.g); },
+    onPing(p) {
+      if (!Auth.user || !p || p.to !== Auth.user.id || !p.from) return;
+      if (this.isBlocked(p.from.id)) return;
+      if (p.type === 'frq') {
+        const before = this.rel(p.from.id);
+        this.load().then(() => {
+          const now = this.rel(p.from.id);
+          if (now === 'in' && before !== 'in') { toast(`${p.from.name} muốn kết bạn với bạn 💌`, 3600); Sfx.turn && Sfx.turn(); }
+          if (now === 'accepted' && before !== 'accepted') toast(`${p.from.name} đã đồng ý kết bạn 🎉`, 3200);
+        });
+      } else if (p.type === 'inv' && this.isFriend(p.from.id)) showInvite(p);
+    },
+  };
+  // vào phòng của bạn bè (đổi đúng game rồi vào)
+  function goRoom(code, gameId) {
+    if (Room.current) { if (Room.current.code === code) return; Room.current.leave(true); }
+    else if (App.busy) return toast('Hãy hủy tìm trận trước nhé');
+    if (gameId && GAMES.find(g => g.id === gameId && g.ready)) setGame(gameId, true);
+    App.mode = 'friends'; Room.join(code);
+  }
+  function showInvite(p) {
+    const el = $('#invitePop'), g = GAMES.find(x => x.id === p.game);
+    el.innerHTML = `<span class="ip-av">${avH(p.from, 'sm')}</span><div class="ip-txt"><b>${esc(p.from.name)}</b><small>mời bạn vào phòng ${esc(p.code)}${g ? ' · ' + esc(g.name) : ''}</small></div>
+      <button class="btn btn-green sm" data-go>Vào phòng</button><button class="btn btn-ghost sm" data-no>Để sau</button>`;
+    el.hidden = false; Sfx.turn && Sfx.turn();
+    clearTimeout(showInvite.t); showInvite.t = setTimeout(() => { el.hidden = true; }, 25000);
+    el.querySelector('[data-go]').onclick = () => { el.hidden = true; goRoom(p.code, p.game); };
+    el.querySelector('[data-no]').onclick = () => { el.hidden = true; };
+  }
+
+  /* ---------- Thẻ người chơi: kết bạn, chặn, tắt tiếng voice ---------- */
+  const PlayerCard = {
+    p: null,
+    open(p) {
+      if (!p || !p.id || (Auth.user && p.id === Auth.user.id)) return;
+      this.p = { id: p.id, name: p.name || p.display_name || 'Người chơi', avatar: p.avatar, frame: p.frame };
+      openModal('#dlgPlayer'); this.render();
+    },
+    render() {
+      const p = this.p; if (!p) return;
+      const rel = Friends.rel(p.id), on = Friends.onlineOf(p.id), vp = Voice.peers.get(p.id), inVoice = Voice.room && Voice.members().some(m => m.id === p.id);
+      $('#pcCard').innerHTML = `${avH(p, 'xl')}<b>${esc(p.name)}</b><small class="muted">${rel === 'accepted' ? '💞 Bạn bè · ' : ''}${Friends.statusText(on)}</small>`;
+      const B = [];
+      if (!Friends.can()) B.push(['login', 'Gắn Google/email để kết bạn', 'btn-ghost']);
+      else if (rel === '') B.push(['add', '➕ Kết bạn', 'btn-accent']);
+      else if (rel === 'out') B.push(['cancel', 'Đã gửi lời mời · Hủy', 'btn-ghost']);
+      else if (rel === 'in') { B.push(['acc', 'Đồng ý kết bạn', 'btn-green']); B.push(['dec', 'Từ chối', 'btn-ghost']); }
+      else if (rel === 'accepted') {
+        const r = Room.current;
+        if (on && r && !r.opts.quick && r.verified && on.r !== r.code) B.push(['inv', '📨 Mời vào phòng', 'btn-accent']);
+        if (on && on.r && (!r || r.code !== on.r)) B.push(['join', 'Vào phòng cùng bạn', 'btn-green']);
+      }
+      if (inVoice) B.push(['mute', Voice.isMuted(p.id) ? '🔊 Nghe lại người này' : '🔇 Tắt tiếng người này', 'btn-ghost']);
+      if (rel === 'accepted') B.push(['rm', 'Hủy kết bạn', 'btn-ghost danger']);
+      if (Friends.can()) B.push(rel === 'blocked' ? ['unblock', 'Bỏ chặn', 'btn-ghost'] : ['block', '🚫 Chặn', 'btn-ghost danger']);
+      $('#pcActions').innerHTML = B.map(([k, t, c]) => `<button class="btn ${c} wide" data-k="${k}">${t}</button>`).join('');
+      $$('#pcActions [data-k]').forEach(b => b.onclick = async () => {
+        const k = b.dataset.k;
+        if (k === 'login') { closeModal('#dlgPlayer'); return openProfile(); }
+        if (k === 'add') await Friends.request(p.id);
+        if (k === 'cancel') await Friends.remove(p.id, p.name, true);
+        if (k === 'acc') await Friends.accept(p.id);
+        if (k === 'dec') await Friends.decline(p.id);
+        if (k === 'inv') Friends.invite(p.id);
+        if (k === 'join') { closeModal('#dlgPlayer'); return Friends.joinFriend(p.id); }
+        if (k === 'mute') Voice.toggleMute(p.id);
+        if (k === 'rm') await Friends.remove(p.id, p.name);
+        if (k === 'block') { await Friends.block(p.id, p.name); Voice.ui(); }
+        if (k === 'unblock') await Friends.unblock(p.id);
+        this.render();
+      });
+    },
+  };
+
+  /* ================= Voice chat trong phòng (WebRTC, mỗi người nối thẳng với nhau, tối đa 7) ================= */
+  const Voice = {
+    room: null, mic: false, spk: true, track: null, stream: null, peers: new Map(), mutedIds: new Set(), ctx: null, levels: new Map(), loopT: null,
+    supported() { return ONLINE && typeof RTCPeerConnection !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); },
+    ice() { return CFG.iceServers || [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }]; },
+    flags() { return { mic: this.mic, spk: this.spk }; },
+    joined() { return this.mic || this.spk; },
+    me() { return Auth.user && Auth.user.id; },
+    attach(room) {
+      if (!this.supported()) return;
+      this.detach();
+      this.room = room; this.mic = false;
+      this.spk = store.get('hp_vspk', true) && !room.opts.quick;   // ghép nhanh với người lạ: tắt sẵn cả loa
+      this.ui(); this.loop();
+    },
+    detach() {
+      for (const id of [...this.peers.keys()]) this.close(id);
+      if (this.track) { this.track.stop(); this.track = null; this.stream = null; }
+      this.room = null; this.mic = false; clearInterval(this.loopT); this.loopT = null; this.levels.clear();
+      $('#vdock').hidden = true; document.body.classList.remove('has-vdock');
+    },
+    members() { const r = this.room; return r ? r.members.filter(m => m.id === this.me() ? this.joined() : m.vo && (m.vo.mic || m.vo.spk)) : []; },
+    announce() { const r = this.room; if (r && r.ch) r.ch.track(r.meta()); },
+    audioCtx() { try { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch { /* bỏ qua */ } return this.ctx; },
+    async setMic(on) {
+      if (!this.room) return;
+      this.audioCtx();
+      if (on && !this.track) {
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+          this.track = this.stream.getAudioTracks()[0];
+          this.watch(this.me(), this.stream);
+        } catch (e) {
+          return toast('Chưa dùng được micro. Bấm biểu tượng 🔒 cạnh địa chỉ web để cho phép micro nhé.', 4500);
+        }
+      }
+      this.mic = on;
+      for (const p of this.peers.values()) this.applyTrack(p);
+      this.announce(); this.sync(); this.ui();
+      toast(on ? '🎙️ Đã bật micro' : 'Đã tắt micro', 1400);
+    },
+    setSpk(on) {
+      this.audioCtx(); this.spk = on; store.set('hp_vspk', on);
+      for (const p of this.peers.values()) this.applyOut(p);
+      this.announce(); this.sync(); this.ui();
+      toast(on ? '🔊 Đã bật âm thanh voice' : 'Đã tắt âm thanh voice', 1400);
+    },
+    isMuted(id) { return this.mutedIds.has(id) || Friends.isBlocked(id); },
+    toggleMute(id) { if (this.mutedIds.has(id)) this.mutedIds.delete(id); else this.mutedIds.add(id); const p = this.peers.get(id); if (p) this.applyOut(p); this.ui(); },
+    applyOut(p) { if (p.audio) { p.audio.muted = !this.spk || this.isMuted(p.id); if (!p.audio.muted) p.audio.play().catch(() => {}); } },
+    applyTrack(p) {
+      if (!p.sender) return;
+      const t = this.mic && this.track && !Friends.isBlocked(p.id) ? this.track : null;
+      p.sender.replaceTrack(t).catch(() => {});
+      try { const pr = p.sender.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 24000; p.sender.setParameters(pr).catch(() => {}); } catch { /* bỏ qua */ }
+    },
+    // nối/ngắt với từng người theo trạng thái voice trong phòng
+    sync() {
+      const r = this.room; if (!r) return;
+      const want = new Set();
+      if (this.joined()) for (const m of r.members) if (m.id !== this.me() && m.vo && (m.vo.mic || m.vo.spk) && (this.mic || m.vo.mic)) want.add(m.id);
+      for (const id of [...this.peers.keys()]) if (!want.has(id)) this.close(id);
+      for (const id of want) if (!this.peers.has(id) && this.me() < id) this.create(id, true);
+      this.ui();
+    },
+    create(id, initiator) {
+      const pc = new RTCPeerConnection({ iceServers: this.ice() });
+      const p = { id, pc, sender: null, audio: null, pend: [], initiator };
+      this.peers.set(id, p);
+      pc.onicecandidate = e => { if (e.candidate) this.signal(id, { k: 'ice', c: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate }); };
+      pc.ontrack = e => {
+        const st = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+        if (!p.audio) { p.audio = document.createElement('audio'); p.audio.autoplay = true; p.audio.setAttribute('playsinline', ''); document.body.appendChild(p.audio); }
+        p.audio.srcObject = st; this.applyOut(p); this.watch(id, st);
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed' && p.initiator && this.peers.get(id) === p) { this.close(id); setTimeout(() => this.sync(), 1500); }
+        this.ui();
+      };
+      if (initiator) {
+        const tr = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        p.sender = tr.sender; this.applyTrack(p);
+        this.offer(p);
+      }
+      return p;
+    },
+    async offer(p) {
+      try {
+        const o = await p.pc.createOffer(); o.sdp = this.tune(o.sdp);
+        await p.pc.setLocalDescription(o); this.signal(p.id, { k: 'offer', sdp: p.pc.localDescription.sdp });
+      } catch { /* bỏ qua */ }
+    },
+    // Opus giọng nói: 24 kbps, mono, im lặng thì không gửi (DTX)
+    tune(sdp) {
+      const m = sdp.match(/a=rtpmap:(\d+) opus\/48000/i); if (!m) return sdp;
+      return sdp.replace(new RegExp(`a=fmtp:${m[1]} ([^\\r\\n]*)`), (all, prm) => `a=fmtp:${m[1]} ${prm.replace(/;?(usedtx|stereo|maxaveragebitrate)=[^;]*/g, '')};usedtx=1;stereo=0;maxaveragebitrate=24000`);
+    },
+    signal(to, msg) { const r = this.room; if (r) r.send('rtc', { ...msg, from: this.me(), to }); },
+    async onSignal(m) {
+      if (!this.room || !m || m.to !== this.me() || !m.from) return;
+      let p = this.peers.get(m.from);
+      try {
+        if (m.k === 'offer') {
+          if (!this.joined()) return;
+          if (p && p.pc.remoteDescription) { this.close(m.from); p = null; }
+          if (!p) p = this.create(m.from, false);
+          await p.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+          const tr = p.pc.getTransceivers()[0];
+          if (tr) { tr.direction = 'sendrecv'; p.sender = tr.sender; this.applyTrack(p); }
+          const a = await p.pc.createAnswer(); a.sdp = this.tune(a.sdp);
+          await p.pc.setLocalDescription(a); this.signal(m.from, { k: 'answer', sdp: p.pc.localDescription.sdp });
+          this.flush(p);
+        } else if (m.k === 'answer' && p && p.pc.signalingState === 'have-local-offer') {
+          await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }); this.flush(p);
+        } else if (m.k === 'ice' && p) {
+          if (p.pc.remoteDescription) await p.pc.addIceCandidate(m.c).catch(() => {}); else p.pend.push(m.c);
+        }
+      } catch { /* bỏ qua tín hiệu hỏng */ }
+    },
+    flush(p) { const q = p.pend; p.pend = []; q.forEach(c => p.pc.addIceCandidate(c).catch(() => {})); },
+    close(id) {
+      const p = this.peers.get(id); if (!p) return;
+      this.peers.delete(id);
+      try { p.pc.close(); } catch { /* bỏ qua */ }
+      if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+      const lv = this.levels.get(id); if (lv && lv.src) try { lv.src.disconnect(); } catch { /* bỏ qua */ }
+      this.levels.delete(id);
+    },
+    // đo âm lượng để biết ai đang nói
+    watch(id, stream) {
+      const ctx = this.audioCtx(); if (!ctx) return;
+      try {
+        const old = this.levels.get(id); if (old && old.src) old.src.disconnect();
+        const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 256; src.connect(an);
+        this.levels.set(id, { src, an, buf: new Uint8Array(an.fftSize), until: 0 });
+      } catch { /* bỏ qua */ }
+    },
+    loop() {
+      clearInterval(this.loopT);
+      this.loopT = setInterval(() => {
+        if (!this.room) return;
+        const now = Date.now(); let changed = false;
+        for (const [id, lv] of this.levels) {
+          if (id === this.me() && !this.mic) { if (lv.on) { lv.on = false; changed = true; } continue; }
+          lv.an.getByteTimeDomainData(lv.buf); let s = 0; for (const v of lv.buf) s += (v - 128) * (v - 128);
+          if (Math.sqrt(s / lv.buf.length) > 6) lv.until = now + 350;
+          const on = lv.until > now; if (on !== lv.on) { lv.on = on; changed = true; }
+        }
+        if (changed) $$('#vdPeers [data-vid]').forEach(el => { const lv = this.levels.get(el.dataset.vid); el.classList.toggle('talk', !!(lv && lv.on)); });
+      }, 120);
+    },
+    ui() {
+      const dock = $('#vdock'), r = this.room;
+      if (!r || !this.supported()) { dock.hidden = true; document.body.classList.remove('has-vdock'); return; }
+      dock.hidden = false; document.body.classList.add('has-vdock');
+      $('#btnVMic').classList.toggle('on', this.mic); $('#btnVMic').setAttribute('aria-pressed', this.mic);
+      $('#btnVSpk').classList.toggle('on', this.spk); $('#btnVSpk').setAttribute('aria-pressed', this.spk);
+      $('#btnVMic').title = this.mic ? 'Đang bật micro · bấm để tắt' : 'Bật micro để nói';
+      $('#btnVSpk').title = this.spk ? 'Đang nghe voice · bấm để tắt' : 'Bật để nghe mọi người';
+      const list = this.members();
+      $('#vdPeers').innerHTML = list.map(m => {
+        const me = m.id === this.me(), vo = me ? this.flags() : m.vo, p = this.peers.get(m.id);
+        const bad = !me && p && /failed|disconnected/.test(p.pc.connectionState);
+        return `<button class="vd-peer ${me ? 'me' : ''} ${this.isMuted(m.id) ? 'muted' : ''} ${bad ? 'bad' : ''}" data-vid="${esc(m.id)}" title="${esc(m.name)}${me ? ' (bạn)' : ''}${vo && !vo.mic ? ' · tắt mic' : ''}${this.isMuted(m.id) ? ' · đã tắt tiếng' : ''}">${avH(m, 'sm')}${vo && !vo.mic ? '<i class="vd-nomic">🔇</i>' : ''}</button>`;
+      }).join('');
+      $$('#vdPeers [data-vid]').forEach(b => b.onclick = () => { const id = b.dataset.vid; if (id === this.me()) return; const m = r.members.find(x => x.id === id); if (m) PlayerCard.open(m); });
+    },
+  };
+
   const Room = {
     current: null,
     newCode() { return String(Math.floor(10000 + Math.random() * 90000)); },
@@ -5861,6 +6252,7 @@
         .on('broadcast', { event: 'submit' }, ({ payload }) => this.isHost && this.hostSubmit(payload.from, payload.word))
         .on('broadcast', { event: 'xqmove' }, ({ payload }) => this.isHost && this.hostXqMove(payload.from, payload.f, payload.t))
         .on('broadcast', { event: 'xqdraw' }, ({ payload }) => this.isHost && this.hostXqDraw(payload.from, payload.act))
+        .on('broadcast', { event: 'rtc' }, ({ payload }) => Voice.onSignal(payload))
         .on('broadcast', { event: 'g2act' }, ({ payload }) => this.isHost && this.hostG2Act(payload.from, payload.a))
         .on('broadcast', { event: 'caact' }, ({ payload }) => this.isHost && this.hostCaAct(payload.from, payload.a))
         .on('broadcast', { event: 'gwact' }, ({ payload }) => this.isHost && this.hostGwAct(payload.from, payload.a))
@@ -5900,13 +6292,14 @@
         }
       }
       this.addChat(null, this.opts.quick ? 'Đã ghép trận! Ván sẽ bắt đầu ngay khi mọi người vào.' : `Bạn đã vào phòng ${this.code}`);
+      Voice.attach(this); this.ch.track(this.meta()); Net.retrack();
       if (this.opts.quick) {
         clearTimeout(this.autoT);
         this.autoT = setTimeout(() => this.autoStartCheck(true), 6000);
       }
     }
     send(event, payload) { this.ch && this.ch.send({ type: 'broadcast', event, payload }); }
-    meta() { return { ...this.me, joinedAt: this.joinedAt, v: this.verified }; }
+    meta() { return { ...this.me, joinedAt: this.joinedAt, v: this.verified, vo: Voice.room === this ? Voice.flags() : null }; }
     // phòng đã được xác nhận là có thật: hiện phòng chờ và báo cho người khác biết mình hợp lệ
     markVerified() {
       if (this.verified) return;
@@ -5922,9 +6315,10 @@
       if (this.closed) return; this.closed = true;
       clearInterval(this.tick); clearTimeout(this.autoT); clearTimeout(this.backT); clearInterval(this.cdT);
       if (this.isHost) Net.announce(null);
+      if (Voice.room === this) Voice.detach();
       try { this.ch.untrack(); Auth.sb.removeChannel(this.ch); } catch { /* bỏ qua */ }
       Play.stopTimer(); Play.onTimeout = null; QuizUI.stop();
-      Room.current = null; document.body.classList.remove('can-throw');
+      Room.current = null; document.body.classList.remove('can-throw'); setTimeout(() => Net.retrack(), 0);
       history.replaceState(null, '', location.pathname + location.search);
       if (!silent) { setBusy(null); setMode(this.opts.quick ? 'quick' : 'friends'); }
     }
@@ -5943,6 +6337,7 @@
       list.forEach(m => { if (this.members.length && !before.has(m.id) && m.id !== this.me.id) this.addChat(null, `${m.name} đã vào phòng`); });
       this.members.forEach(m => { if (!now.has(m.id)) this.addChat(null, `${m.name} đã rời phòng`); });
       this.members = list;
+      if (Voice.room === this) setTimeout(() => Voice.sync(), 0);
       const cap = capOf(this.state ? this.state.kind : App.kind);
       if (list.findIndex(m => m.id === this.me.id) >= cap) { toast(`Phòng đã đủ ${cap} người`); this.leave(); return; }
       const was = this.isHost;
@@ -7289,10 +7684,18 @@
       const av = e.target.closest('#panel [data-pid]'); if (!av) return;
       const pid = av.dataset.pid, m = r.members.find(x => x.id === pid);
       if (!m || pid === r.me.id) return;
-      Shop.throwMenu(av, m.name, id => r.sendFx({ type: 'throw', item: id, to: pid }));
+      Shop.throwMenu(av, m.name, id => r.sendFx({ type: 'throw', item: id, to: pid }), { label: `👤 ${m.name} · kết bạn, tắt tiếng…`, onClick: () => PlayerCard.open(m) });
     });
     $$('#lbTabs button').forEach(b => b.onclick = () => openLeaderboard(b.dataset.lb));
     $('#btnChat').onclick = () => (Net.chatOpen ? Net.closeChat() : Net.openChat());
+    $('#btnFriends').onclick = () => Friends.open();
+    $$('#frTabs button').forEach(b => b.onclick = () => { Friends.tab = b.dataset.ft; Friends.render(); });
+    ['#globalChatLog', '#onlineList'].forEach(sel => $(sel).addEventListener('click', e => {
+      const t = e.target.closest('[data-card]'); if (!t) return;
+      const id = t.dataset.card, p = Net.people.get(id); if (p) PlayerCard.open(p);
+    }));
+    $('#btnVMic').onclick = () => Voice.setMic(!Voice.mic);
+    $('#btnVSpk').onclick = () => Voice.setSpk(!Voice.spk);
     $('#btnCloseChat').onclick = () => Net.closeChat();
     $$('#chatTabs button').forEach(b => b.onclick = () => {
       $$('#chatTabs button').forEach(x => x.classList.toggle('active', x === b));
@@ -7592,7 +7995,7 @@
   function afterLogin() {
     refreshUserUI();
     Shop.Wallet.load().then(() => { refreshUserUI(); Net.retrack(); });
-    Net.start();
+    Net.start(); Friends.load();
     const m = location.hash.match(/^#\/phong\/(\d{5})$/);
     if (m) Room.join(m[1]);
   }
@@ -7701,7 +8104,7 @@
     if (Auth.user) afterLogin(); else openModal('#dlgWelcome');
   }
 
-  window.__hp = { Sudoku, G2Solo, Onet, CaSolo, XqPz, GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
+  window.__hp = { Friends, Voice, PlayerCard, Sudoku, G2Solo, Onet, CaSolo, XqPz, GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();
 
