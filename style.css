@@ -1774,3 +1774,51 @@ body.ot-immersive .vdock { display: none; }
 }
 body.has-vdock .stage { padding-bottom: 76px; }
 .vd-peer.wait .av { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #cbd5e1; animation: vdWait 1s ease-in-out infinite alternate; } @keyframes vdWait { to { opacity: .55; } }
+
+/* =================== Tin nhắn riêng: bong bóng chat =================== */
+.chat-heads { position: fixed; z-index: 58; display: flex; flex-direction: column; gap: 10px; }
+.chat-heads.right { right: 10px; } .chat-heads.left { left: 10px; }
+.chat-heads:empty { display: none; }
+.chat-head { position: relative; width: 56px; height: 56px; border: 0; padding: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none;
+  filter: drop-shadow(0 6px 12px rgba(58, 18, 48, .35)); transition: transform .15s; animation: chIn .35s cubic-bezier(.3, 1.6, .5, 1); }
+.chat-head .av { width: 56px; height: 56px; font-size: 30px; border-width: 3px; background-color: var(--card); }
+.chat-head.active .av { box-shadow: 0 0 0 3px var(--accent); }
+.chat-head.drag { transition: none; z-index: 3; transform-origin: center; }
+.chat-head:not(.drag):hover { transform: scale(1.06); }
+.ch-badge { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #ff3d6e; color: #fff; font: 800 11.5px/20px 'Be Vietnam Pro', sans-serif; font-style: normal; box-shadow: 0 0 0 2px var(--card); }
+.ch-dot { position: absolute; bottom: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: #b9b2bf; box-shadow: 0 0 0 2.5px var(--card); }
+.ch-dot.on { background: #22c55e; }
+@keyframes chIn { from { transform: scale(0); } }
+.ch-preview { position: fixed; z-index: 59; transform: translateY(-50%); max-width: min(260px, 60vw); padding: 9px 13px; border-radius: 16px; background: var(--card); color: var(--ink); font-size: 13.5px; line-height: 1.35;
+  box-shadow: 0 10px 26px -10px rgba(58, 18, 48, .5); border: 1px solid var(--line); cursor: pointer; animation: chPrev .25s ease; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@keyframes chPrev { from { opacity: 0; transform: translateY(-50%) scale(.9); } }
+.dm-trash { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 57; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(40, 20, 35, .75); color: #fff; font-size: 24px; transition: transform .15s, background .15s; }
+.dm-trash.hot { transform: translateX(-50%) scale(1.25); background: #e5484d; }
+.dm-win { position: fixed; z-index: 60; right: 78px; top: 90px; width: min(350px, calc(100vw - 100px)); height: min(480px, calc(100vh - 120px)); display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 24px 60px -20px rgba(58, 18, 48, .55); overflow: hidden; animation: dmIn .22s cubic-bezier(.3, 1.3, .5, 1); }
+.dm-win.left { right: auto; left: 78px; }
+@keyframes dmIn { from { opacity: 0; transform: scale(.94) translateY(8px); } }
+.dm-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--accent-soft), var(--card)); }
+.dm-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.dm-who span { min-width: 0; display: grid; } .dm-who b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dm-who small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-hbtn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; font-size: 16px; color: var(--muted); font-weight: 800; }
+.dm-hbtn:hover { background: var(--soft); }
+.dm-log { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; overscroll-behavior: contain; }
+.dm-more { align-self: center; margin-bottom: 6px; }
+.dm-empty { margin: auto; }
+.dm-day { align-self: center; font-size: 11px; color: var(--muted); margin: 8px 0 4px; }
+.dm-msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 82%; }
+.dm-msg.mine { align-self: flex-end; align-items: flex-end; }
+.dm-bub { padding: 8px 12px; border-radius: 18px 18px 18px 6px; background: var(--soft); border: 1px solid var(--line); font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.dm-msg.mine .dm-bub { border-radius: 18px 18px 6px 18px; background: linear-gradient(135deg, #ff6fa5, #ff3d84); color: #fff; border-color: transparent; }
+.dm-msg.stk .dm-bub { background: none; border: 0; padding: 0; font-size: 44px; }
+.dm-msg time { font-size: 10px; color: var(--muted); margin: 1px 6px 2px; }
+.dm-note { margin: 0; padding: 4px 12px; font-size: 10.5px; color: var(--muted); text-align: center; border-top: 1px dashed var(--line); }
+.dm-input { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+.dm-input input { flex: 1; min-width: 0; font-size: 16px; }
+.fr-dm { position: relative; } .fr-dm .badge { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10px; padding: 0 4px; border-radius: 99px; background: #ff3d6e; color: #fff; font-style: normal; }
+@media (max-width: 760px) {
+  .chat-head, .chat-head .av { width: 50px; height: 50px; } .chat-head .av { font-size: 26px; }
+  .dm-win, .dm-win.left { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); height: min(62vh, 520px); border-radius: 22px; }
+}

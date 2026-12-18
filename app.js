@@ -5863,11 +5863,11 @@
       } catch { return; }
       this.badge();
       if ($('#dlgFriends').open) this.render();
-      Voice.ui();
+      Voice.ui(); DM.start(); DM.renderHeads();
     },
     badge() {
-      const n = this.incoming.length;
-      $('#friendBadge').hidden = !n; $('#friendBadge').textContent = n;
+      const n = this.incoming.length, all = n + DM.total();
+      $('#friendBadge').hidden = !all; $('#friendBadge').textContent = all > 99 ? '99+' : all;
       $('#frReqBadge').hidden = !n; $('#frReqBadge').textContent = n;
     },
     open(tab) {
@@ -5901,7 +5901,7 @@
       if (this.tab === 'list') {
         const fr = this.friends.slice().sort((a, b) => (!!this.onlineOf(b.id)) - (!!this.onlineOf(a.id)));
         body.innerHTML = (fr.length ? `<ul class="fr-list">${fr.map(p => {
-          const on = this.onlineOf(p.id); let act = '';
+          const on = this.onlineOf(p.id), un = DM.threads.get(p.id); let act = `<button class="btn btn-ghost sm fr-dm" data-dm="${esc(p.id)}" title="Nhắn tin">💬${un && un.unread ? `<i class="badge">${un.unread}</i>` : ''}</button>`;
           if (on && on.r && (!r || r.code !== on.r)) act += `<button class="btn btn-green sm" data-joinf="${esc(p.id)}">Vào cùng</button>`;
           if (on && inRoom && (!on.r || on.r !== r.code)) act += `<button class="btn btn-accent sm" data-inv="${esc(p.id)}">Mời</button>`;
           return this.row(p, act);
@@ -5939,6 +5939,7 @@
       B('data-acc', id => this.accept(id)); B('data-dec', id => this.decline(id)); B('data-cancel', id => this.remove(id, null, true));
       B('data-add', id => this.request(id)); B('data-unblock', id => this.unblock(id));
       B('data-inv', id => this.invite(id)); B('data-joinf', id => this.joinFriend(id));
+      B('data-dm', id => { closeModal('#dlgFriends'); DM.open(id); });
       B('data-card', id => { const p = this.rows.find(x => x.id === id) || Net.people.get(id) || this.onlineOf(id); if (p) PlayerCard.open(p); });
     },
     async act(fn, args, okMsg) {
@@ -6003,6 +6004,171 @@
     el.querySelector('[data-no]').onclick = () => { el.hidden = true; };
   }
 
+  /* ================= Tin nhắn riêng (bong bóng chat) ================= */
+  const DM = {
+    threads: new Map(), heads: [], openId: null, ch: null, started: false,
+    pos: store.get('hp_dm_pos', { side: 'right', top: 150 }),
+    can() { return Friends.can() && !Friends.missing; },
+    person(id) {
+      const r = Friends.rows.find(x => x.id === id) || Net.people.get(id) || Friends.onlineOf(id) || {};
+      return { id, name: r.name || r.display_name || 'Bạn bè', avatar: r.avatar, frame: r.frame };
+    },
+    thread(id) {
+      if (!this.threads.has(id)) this.threads.set(id, { id, msgs: [], unread: 0, loaded: false, more: true });
+      return this.threads.get(id);
+    },
+    total() { let n = 0; for (const t of this.threads.values()) n += t.unread; return n; },
+    async start() {
+      if (this.started || !this.can()) return;
+      this.started = true;
+      const me = Auth.user.id;
+      try {
+        this.ch = Auth.sb.channel('dm-' + me)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `recipient=eq.${me}` }, ({ new: m }) => this.onIncoming(m))
+          .subscribe();
+      } catch { /* bỏ qua */ }
+      const { data, error } = await Auth.sb.rpc('dm_unread');
+      if (error) { this.missing = true; return; }
+      (data || []).forEach(u => { if (Friends.isBlocked(u.sender)) return; const t = this.thread(u.sender); t.unread = u.n; this.addHead(u.sender, true); });
+      this.renderHeads(); Friends.badge();
+    },
+    stop() {
+      try { if (this.ch) Auth.sb.removeChannel(this.ch); } catch { /* bỏ qua */ }
+      this.ch = null; this.started = false; this.threads.clear(); this.heads = []; this.openId = null;
+      this.renderHeads(); $('#dmWin').hidden = true;
+    },
+    onIncoming(m) {
+      if (!m || !Auth.user || m.recipient !== Auth.user.id || Friends.isBlocked(m.sender)) return;
+      const t = this.thread(m.sender);
+      if (t.loaded && !t.msgs.some(x => x.id === m.id)) t.msgs.push(m);
+      const viewing = this.openId === m.sender && !$('#dmWin').hidden && !document.hidden;
+      if (viewing) { this.renderLog(); Auth.sb.rpc('dm_mark_read', { p_other: m.sender }).then(() => {}, () => {}); Sfx.tick && Sfx.tick(); return; }
+      t.unread++; this.addHead(m.sender); this.renderHeads(); Friends.badge();
+      this.preview(m.sender, this.textOf(m.body));
+      Sfx.turn && Sfx.turn();
+      if (document.hidden) this.notify(m);
+    },
+    textOf(body) { return body.startsWith('::') && window.Shop && Shop.BY_ID[body.slice(2)] ? `${Shop.BY_ID[body.slice(2)].e} Sticker` : body; },
+    notify(m) {
+      try {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        const p = this.person(m.sender);
+        const n = new Notification(`💬 ${p.name}`, { body: this.textOf(m.body), icon: 'img/logo.webp', tag: 'dm-' + m.sender });
+        n.onclick = () => { window.focus(); this.open(m.sender); n.close(); };
+      } catch { /* bỏ qua */ }
+    },
+    addHead(id, quiet) {
+      this.heads = [id, ...this.heads.filter(x => x !== id)].slice(0, 5);
+      if (!quiet) this.renderHeads();
+    },
+    removeHead(id) {
+      this.heads = this.heads.filter(x => x !== id);
+      if (this.openId === id) this.close();
+      this.renderHeads();
+    },
+    renderHeads() {
+      const box = $('#chatHeads');
+      box.className = 'chat-heads ' + this.pos.side;
+      box.style.top = Math.max(70, Math.min(innerHeight - 120, this.pos.top)) + 'px';
+      box.innerHTML = this.heads.map(id => {
+        const p = this.person(id), t = this.thread(id);
+        return `<button class="chat-head ${this.openId === id && !$('#dmWin').hidden ? 'active' : ''}" data-head="${esc(id)}" aria-label="Chat với ${esc(p.name)}">${avH(p)}${t.unread ? `<i class="ch-badge">${t.unread > 9 ? '9+' : t.unread}</i>` : ''}<i class="ch-dot ${Friends.onlineOf(id) ? 'on' : ''}"></i></button>`;
+      }).join('');
+      $$('#chatHeads [data-head]').forEach(el => this.dragable(el));
+    },
+    preview(id, text) {
+      const el = $(`#chatHeads [data-head="${CSS.escape(id)}"]`); if (!el) return;
+      $$('.ch-preview').forEach(x => x.remove());
+      const r = el.getBoundingClientRect(), d = document.createElement('div');
+      d.className = 'ch-preview ' + this.pos.side; d.textContent = `${this.person(id).name}: ${text}`.slice(0, 80);
+      d.style.top = (r.top + r.height / 2) + 'px';
+      if (this.pos.side === 'right') d.style.right = (innerWidth - r.left + 8) + 'px'; else d.style.left = (r.right + 8) + 'px';
+      d.onclick = () => { d.remove(); this.open(id); };
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 3800);
+    },
+    // kéo bong bóng: thả gần mép thì dính mép, kéo xuống vùng ✕ để tắt
+    dragable(el) {
+      const id = el.dataset.head;
+      el.onpointerdown = e => {
+        if (e.button > 0) return;
+        const sx = e.clientX, sy = e.clientY, r = el.getBoundingClientRect(); let moved = false;
+        el.setPointerCapture(e.pointerId);
+        const trash = $('#dmTrash');
+        el.onpointermove = ev => {
+          const dx = ev.clientX - sx, dy = ev.clientY - sy;
+          if (!moved && Math.hypot(dx, dy) < 7) return;
+          moved = true; el.classList.add('drag'); trash.hidden = false;
+          el.style.transform = `translate(${dx}px, ${dy}px)`;
+          const tr = trash.getBoundingClientRect();
+          trash.classList.toggle('hot', Math.hypot(ev.clientX - (tr.left + tr.width / 2), ev.clientY - (tr.top + tr.height / 2)) < 70);
+        };
+        el.onpointerup = ev => {
+          el.onpointermove = el.onpointerup = null;
+          const hot = trash.classList.contains('hot');
+          trash.hidden = true; trash.classList.remove('hot'); el.classList.remove('drag'); el.style.transform = '';
+          if (!moved) return this.toggle(id);
+          if (hot) return this.removeHead(id);
+          this.pos = { side: ev.clientX < innerWidth / 2 ? 'left' : 'right', top: Math.round(ev.clientY - (r.height / 2) - this.heads.indexOf(id) * 62) };
+          store.set('hp_dm_pos', this.pos); this.renderHeads(); if (!$('#dmWin').hidden) this.place();
+        };
+        el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; trash.hidden = true; el.classList.remove('drag'); el.style.transform = ''; };
+      };
+    },
+    toggle(id) { if (this.openId === id && !$('#dmWin').hidden) this.close(); else this.open(id); },
+    async open(id) {
+      if (!this.can()) return toast('Gắn Google hoặc email trong Hồ sơ để nhắn tin nhé', 3200);
+      if (!Friends.isFriend(id)) return toast('Chỉ nhắn tin được với bạn bè');
+      const t = this.thread(id);
+      this.openId = id; this.addHead(id, true);
+      const w = $('#dmWin'); w.hidden = false; this.place();
+      const p = this.person(id), on = Friends.onlineOf(id);
+      $('#dmWho').innerHTML = `${avH(p, 'sm')}<span><b>${esc(p.name)}</b><small>${on ? '🟢 ' + esc(Friends.statusText(on)) : 'Offline · tin nhắn vẫn được lưu'}</small></span>`;
+      $('#btnDmBell').hidden = !('Notification' in window) || Notification.permission !== 'default';
+      this.renderHeads();
+      if (!t.loaded) { $('#dmLog').innerHTML = '<p class="muted center small">Đang tải…</p>'; await this.loadMore(id); }
+      this.renderLog(true);
+      if (t.unread) { t.unread = 0; this.renderHeads(); Friends.badge(); Auth.sb.rpc('dm_mark_read', { p_other: id }).then(() => {}, () => {}); }
+      if (matchMedia('(pointer: fine)').matches) $('#dmText').focus();
+    },
+    async loadMore(id) {
+      const t = this.thread(id), before = t.msgs.length ? t.msgs[0].id : null;
+      const { data, error } = await Auth.sb.rpc('dm_history', { p_other: id, p_before: before, p_limit: 40 });
+      if (error) { $('#dmLog').innerHTML = '<p class="muted center small">Chưa tải được tin nhắn. Máy chủ chưa chạy file messages.sql?</p>'; return; }
+      const rows = (data || []).slice().reverse();
+      t.msgs = [...rows.filter(r => !t.msgs.some(x => x.id === r.id)), ...t.msgs];
+      t.loaded = true; t.more = (data || []).length >= 40;
+    },
+    close() { $('#dmWin').hidden = true; this.openId = null; this.renderHeads(); },
+    place() {
+      const w = $('#dmWin');
+      w.classList.toggle('left', this.pos.side === 'left');
+    },
+    renderLog(scroll) {
+      const t = this.thread(this.openId), log = $('#dmLog'), me = Auth.user.id;
+      const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      let day = '';
+      log.innerHTML = (t.more ? '<button class="btn btn-ghost sm dm-more" id="dmMore">Xem tin cũ hơn</button>' : '')
+        + (!t.msgs.length ? `<p class="muted center small dm-empty">Chưa có tin nhắn nào. Gửi lời chào đi 👋</p>` : '')
+        + t.msgs.map(m => {
+          const d = new Date(m.created_at), dk = d.toDateString();
+          const sep = dk !== day ? `<p class="dm-day">${d.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' })}</p>` : ''; day = dk;
+          const stk = m.body.startsWith('::') && window.Shop && Shop.BY_ID[m.body.slice(2)];
+          return `${sep}<div class="dm-msg ${m.sender === me ? 'mine' : ''} ${stk ? 'stk' : ''}"><div class="dm-bub">${stk ? Shop.FX.stickerHtml(m.body.slice(2)) : esc(m.body)}</div><time>${fmtTime(d)}</time></div>`;
+        }).join('');
+      if (t.more) $('#dmMore').onclick = async () => { const h = log.scrollHeight; await this.loadMore(this.openId); this.renderLog(); log.scrollTop = log.scrollHeight - h; };
+      if (scroll || near) log.scrollTop = log.scrollHeight;
+    },
+    async send(text) {
+      const id = this.openId; text = String(text || '').trim().slice(0, 500);
+      if (!id || !text) return;
+      const { data, error } = await Auth.sb.rpc('send_dm', { p_to: id, p_body: text });
+      if (error) return toast(errText(error), 3200);
+      const m = Array.isArray(data) ? data[0] : data;
+      if (m) { const t = this.thread(id); if (!t.msgs.some(x => x.id === m.id)) t.msgs.push(m); this.renderLog(true); }
+    },
+  };
+
   /* ---------- Thẻ người chơi: kết bạn, chặn, tắt tiếng voice ---------- */
   const PlayerCard = {
     p: null,
@@ -6021,6 +6187,7 @@
       else if (rel === 'out') B.push(['cancel', 'Đã gửi lời mời · Hủy', 'btn-ghost']);
       else if (rel === 'in') { B.push(['acc', 'Đồng ý kết bạn', 'btn-green']); B.push(['dec', 'Từ chối', 'btn-ghost']); }
       else if (rel === 'accepted') {
+        B.push(['dm', '💬 Nhắn tin', 'btn-accent']);
         const r = Room.current;
         if (on && r && !r.opts.quick && r.verified && on.r !== r.code) B.push(['inv', '📨 Mời vào phòng', 'btn-accent']);
         if (on && on.r && (!r || r.code !== on.r)) B.push(['join', 'Vào phòng cùng bạn', 'btn-green']);
@@ -6032,6 +6199,7 @@
       $$('#pcActions [data-k]').forEach(b => b.onclick = async () => {
         const k = b.dataset.k;
         if (k === 'login') { closeModal('#dlgPlayer'); return openProfile(); }
+        if (k === 'dm') { closeModal('#dlgPlayer'); return DM.open(p.id); }
         if (k === 'add') await Friends.request(p.id);
         if (k === 'cancel') await Friends.remove(p.id, p.name, true);
         if (k === 'acc') await Friends.accept(p.id);
@@ -6040,7 +6208,7 @@
         if (k === 'join') { closeModal('#dlgPlayer'); return Friends.joinFriend(p.id); }
         if (k === 'mute') Voice.toggleMute(p.id);
         if (k === 'rm') await Friends.remove(p.id, p.name);
-        if (k === 'block') { await Friends.block(p.id, p.name); Voice.ui(); }
+        if (k === 'block') { await Friends.block(p.id, p.name); Voice.ui(); DM.removeHead(p.id); }
         if (k === 'unblock') await Friends.unblock(p.id);
         this.render();
       });
@@ -7722,6 +7890,14 @@
       const id = t.dataset.card, p = Net.people.get(id); if (p) PlayerCard.open(p);
     }));
     $('#btnVMic').onclick = () => Voice.setMic(!Voice.mic);
+    $('#dmForm').onsubmit = e => { e.preventDefault(); const i = $('#dmText'); DM.send(i.value); i.value = ''; };
+    $('#btnDmClose').onclick = () => { const id = DM.openId; DM.close(); if (id) DM.removeHead(id); };
+    $('#btnDmMin').onclick = () => DM.close();
+    $('#btnDmStk').onclick = e => Shop.stickerMenu(e.currentTarget, id => DM.send('::' + id));
+    $('#btnDmBell').onclick = () => { try { Notification.requestPermission().then(p => { $('#btnDmBell').hidden = true; if (p === 'granted') toast('Đã bật thông báo tin nhắn 🔔'); }); } catch { /* bỏ qua */ } };
+    $('#dmWho').onclick = () => { if (DM.openId) PlayerCard.open(DM.person(DM.openId)); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && DM.openId && !$('#dmWin').hidden) DM.open(DM.openId); });
+    window.addEventListener('resize', () => DM.renderHeads());
     document.addEventListener('pointerdown', () => Voice.unlock(), { capture: true });
     $('#btnVSpk').onclick = () => Voice.setSpk(!Voice.spk);
     $('#btnCloseChat').onclick = () => Net.closeChat();
@@ -8006,7 +8182,7 @@
       if (Auth.user && Auth.user.isGuest && !confirm('Tài khoản khách sẽ mất toàn bộ tiến trình. Thoát?')) return;
       closeModal('#dlgProfile'); closeModal('#dlgSettings');
       if (Room.current) Room.current.leave(true); Quick.leaveQueue(); setBusy(null);
-      await Shop.Wallet.flush(); Net.stop(); await Auth.signOut();
+      await Shop.Wallet.flush(); Net.stop(); DM.stop(); await Auth.signOut();
       Object.assign(Shop.Wallet, { sheep: 0, items: new Set(), frame: '', loaded: false }); Shop.Wallet.ui();
       refreshUserUI(); setMode('solo'); openModal('#dlgWelcome');
     };
@@ -8132,7 +8308,7 @@
     if (Auth.user) afterLogin(); else openModal('#dlgWelcome');
   }
 
-  window.__hp = { Friends, Voice, PlayerCard, Sudoku, G2Solo, Onet, CaSolo, XqPz, GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
+  window.__hp = { DM, Friends, Voice, PlayerCard, Sudoku, G2Solo, Onet, CaSolo, XqPz, GwSolo, GwView, TpSolo, TpView, LdSolo, LdView, XqSolo, XqAI, XqView, App, Auth, Solo, QuizSolo, Room, Quick, Net, Play, loadDict, setGame, setMode };
   main();
 })();
 

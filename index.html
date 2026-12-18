@@ -694,6 +694,20 @@
       <svg viewBox="0 0 24 24" class="off"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
   </div>
+  <!-- Tin nhắn riêng: bong bóng chat -->
+  <div class="chat-heads right" id="chatHeads"></div>
+  <div class="dm-trash" id="dmTrash" hidden>✕</div>
+  <section class="dm-win" id="dmWin" hidden role="dialog" aria-label="Tin nhắn riêng">
+    <header class="dm-head">
+      <button class="dm-who" id="dmWho" title="Xem người chơi"></button>
+      <button class="dm-hbtn" id="btnDmBell" title="Bật thông báo khi có tin nhắn" hidden>🔔</button>
+      <button class="dm-hbtn" id="btnDmMin" title="Thu nhỏ">–</button>
+      <button class="dm-hbtn" id="btnDmClose" title="Đóng cuộc trò chuyện">✕</button>
+    </header>
+    <div class="dm-log" id="dmLog"></div>
+    <p class="dm-note">🔒 Chỉ hai bạn đọc được. Đừng gửi mật khẩu hay số tài khoản ngân hàng.</p>
+    <form class="dm-input" id="dmForm"><button type="button" class="stk-btn" id="btnDmStk" title="Gửi sticker">😀</button><input id="dmText" maxlength="500" placeholder="Nhắn tin…" autocomplete="off" /><button class="btn btn-send sm">Gửi</button></form>
+  </section>
   <!-- Lời mời vào phòng -->
   <div class="invite-pop" id="invitePop" hidden></div>
 
