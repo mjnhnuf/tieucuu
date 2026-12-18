@@ -176,17 +176,17 @@
         </div>
       </div>
 
-      <!-- ===== Cờ tướng / Cờ úp ===== -->
+      <!-- ===== Cờ tướng / Cờ úp / Cờ thế ===== -->
       <div class="view" id="view-xq" hidden>
-        <div class="seg-tabs" id="xqTabs"><button data-t="bot" class="active">♟️ Đấu với máy</button><button data-t="pz">🧩 Cờ thế</button></div>
+        <div class="seg-tabs three" id="xqTabs"><button data-t="bot" class="active"><span>♟️</span>Cờ tướng</button><button data-t="up"><span>🎴</span>Cờ úp</button><button data-t="pz"><span>🧩</span>Cờ thế</button></div>
         <div id="xqPuzzles" hidden>
-          <div class="pz-head"><div><b id="pzDone">0</b><small>/500 thế đã giải</small></div><button class="btn btn-accent" id="btnPzContinue">Giải tiếp</button></div>
-          <p class="muted small">Bên Đỏ đi trước. Mỗi nước phải <b>chiếu Tướng</b>, chiếu hết trong đúng số nước cho trước. Đi sai được thử lại thoải mái. Giải xong thế này mở thế tiếp theo.</p>
+          <div class="pz-head"><div><b id="pzDone">0</b><small id="pzTotal">/200 thế đã giải</small></div><button class="btn btn-accent" id="btnPzContinue">Giải tiếp</button></div>
+          <p class="muted small">Bạn cầm Đỏ, đi trước và phải <b>thắng</b>. Không giới hạn số nước, nhưng bên Đen cũng đang rình chiếu hết Tướng Đỏ: đi chậm một nhịp là thua. Máy cầm Đen sẽ chống cự hết sức. Đi hỏng được làm lại thoải mái, giải xong thế này mở thế tiếp theo.</p>
           <div id="pzGroups"></div>
         </div>
         <div id="xqSetup">
-          <p class="sub-title">Loại cờ</p>
-          <div class="pick-row" id="xqVariant">
+          <p class="xq-var-note" id="xqVarNote"></p>
+          <div class="pick-row" id="xqVariant" hidden>
             <button data-v="tuong" class="active"><span>♟️</span><b>Cờ tướng</b><small>Luật truyền thống</small></button>
             <button data-v="up"><span>🎴</span><b>Cờ úp</b><small>Quân úp, lật ra mới biết</small></button>
           </div>

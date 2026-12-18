@@ -185,7 +185,37 @@
     }
     return false;
   }
-  const inCheck = (p, side) => p.kpos[side] >= 0 && attacked(p, p.kpos[side], -side);
+  // Bản nhanh cho cờ tướng thường (không có quân úp): không cấp phát bộ nhớ trong vòng lặp
+  const HDR = Int8Array.from(HORSE.map(h => h[0])), HDC = Int8Array.from(HORSE.map(h => h[1])), HLR = Int8Array.from(HORSE.map(h => h[2])), HLC = Int8Array.from(HORSE.map(h => h[3]));
+  const DR4 = [-1, 1, 0, 0], DC4 = [0, 0, -1, 1];
+  function attackedT(b, sq, by) {
+    const r = (sq / 9) | 0, c = sq - r * 9;
+    for (let d = 0; d < 4; d++) {
+      const dr = DR4[d], dc = DC4[d]; let rr = r + dr, cc = c + dc, screen = false;
+      while (rr >= 0 && rr < 10 && cc >= 0 && cc < 9) {
+        const w = b[rr * 9 + cc];
+        if (w) {
+          const t = w * by;
+          if (!screen) { if (t === R || (t === K && dc === 0)) return true; screen = true; }
+          else { if (t === C) return true; break; }
+        }
+        rr += dr; cc += dc;
+      }
+    }
+    for (let k = 0; k < 8; k++) {
+      const sr = r - HDR[k], sc = c - HDC[k]; if (sr < 0 || sr > 9 || sc < 0 || sc > 8) continue;
+      if (b[sr * 9 + sc] * by !== H) continue;
+      if (!b[(sr + HLR[k]) * 9 + sc + HLC[k]]) return true;
+    }
+    const pr = r + by;
+    if (pr >= 0 && pr < 10 && b[pr * 9 + c] * by === P) return true;
+    if ((by > 0 && r <= 4) || (by < 0 && r >= 5)) {   // tốt đã qua sông mới ăn ngang
+      if (c > 0 && b[sq - 1] * by === P) return true;
+      if (c < 8 && b[sq + 1] * by === P) return true;
+    }
+    return false;
+  }
+  const inCheck = (p, side) => p.kpos[side] >= 0 && (p.variant === 'up' ? attacked(p, p.kpos[side], -side) : attackedT(p.b, p.kpos[side], -side));
 
   /* ---------- Đi / lùi nước (dùng trong tìm kiếm) ---------- */
   // reveal(sq) -> loại quân thật khi quân úp ở ô sq được lật
@@ -559,7 +589,83 @@
     return g;
   }
 
-  const XQ = { refillSecrets, K, A, E, H, R, C, P, HID, NAMES, LETTERS, HAN, STARTTYPE, rowOf, colOf,
+  // ===== Bộ giải cờ thế: chiếu liên tục tới chiếu hết (dùng cho mục Cờ thế) =====
+  // memo: khóa thế cờ -> [n nhỏ nhất đã chứng minh thắng (0 = chưa), n lớn nhất đã chứng minh không thắng]
+  const Mate = {
+    memo: new Map(), nodes: 0, budget: Infinity,
+    reset() { this.memo = new Map(); },
+    legal(p) { const out = [], res = []; genMoves(p, p.side, out, false); for (const m of out) { const u = doMove(p, m); if (!inCheck(p, -p.side)) res.push(m); undoMove(p, u); } return res; },
+    // bên đang đi chiếu hết được trong <= n nước, nước nào cũng chiếu?
+    att(p, n) {
+      const key = posKey(p), e = this.memo.get(key);
+      if (e) { if (e[0] && e[0] <= n) return true; if (e[1] >= n) return false; }
+      if (++this.nodes > this.budget) throw 'budget';
+      let ok = false; const me = p.side, out = [];
+      genMoves(p, me, out, false);
+      for (const m of out) {
+        const u = doMove(p, m);
+        // chỉ xét nước chiếu (rẻ hơn kiểm tra hợp lệ trước)
+        if (inCheck(p, -me) && !inCheck(p, me) && this.def(p, n)) ok = true;
+        undoMove(p, u); if (ok) break;
+      }
+      const f = this.memo.get(key) || [0, 0];
+      if (ok) { if (!f[0] || n < f[0]) f[0] = n; } else if (n > f[1]) f[1] = n;
+      this.memo.set(key, f); return ok;
+    },
+    // bên bị chiếu đi: mọi cách đỡ đều vẫn bị chiếu hết trong (n - 1) nước nữa?
+    def(p, n) {
+      const ms = this.legal(p); if (!ms.length) return true;
+      if (n <= 1) return false;
+      for (const m of ms) { const u = doMove(p, m); const ok = this.att(p, n - 1); undoMove(p, u); if (!ok) return false; }
+      return true;
+    },
+    len(p, cap) { for (let n = 1; n <= cap; n++) if (this.att(p, n)) return n; return 0; },   // số nước chiếu hết ít nhất
+    // sau khi bên tấn công vừa chiếu: cần tổng cộng bao nhiêu nước (kể cả nước vừa đi)
+    lenAfter(p, cap) { for (let n = 1; n <= cap; n++) if (this.def(p, n)) return n; return 0; },
+    best(p, n) {   // nước thắng nhanh nhất
+      for (const m of this.legal(p)) { const u = doMove(p, m); const ok = inCheck(p, p.side) && this.def(p, n); undoMove(p, u); if (ok) return m; }
+      return 0;
+    },
+    // bên bị chiếu chọn cách đỡ kéo dài nhất (hoặc thoát hẳn nếu được)
+    defend(p, cap) {
+      let best = 0, bestD = -1;
+      for (const m of this.legal(p)) {
+        const u = doMove(p, m); let d = this.len(p, cap); if (!d) d = 999; undoMove(p, u);
+        if (d > bestD || (d === bestD && Math.random() < .5)) { bestD = d; best = m; }
+      }
+      return { move: best, left: bestD === 999 ? 0 : bestD };
+    },
+  };
+  // Một bước của cờ thế (gọi sau khi Đỏ vừa đi, tới lượt Đen). Trả về nước Đen + tình trạng.
+  function pzStep(b, cap) {
+    const p = makePos(Int8Array.from(b), -1, 'tuong');
+    Mate.nodes = 0; Mate.budget = 4e6;
+    try {
+      if (!Mate.legal(p).length) return { result: 'win' };
+      if (inCheck(p, -1)) {
+        const n = Mate.lenAfter(p, cap);
+        const d = Mate.defend(p, Math.max(1, (n || cap) - 1));
+        if (!n) return { result: 'fail', why: 'escape', move: d.move };
+        return { result: 'ok', move: d.move, left: d.left };
+      }
+      // Đỏ không chiếu: Đen có chiếu hết ngược được không?
+      const k = Mate.len(p, 5);
+      if (k) return { result: 'fail', why: 'counter', move: Mate.best(p, k), k };
+      // không thì Đen đi nước tốt nhất theo máy, rồi xem Đỏ còn ép thắng được không
+      const mv = think(p, 'hard', {});
+      if (!mv) return { result: 'win' };
+      const m = (mv.from << 7) | mv.to, u = doMove(p, m);
+      const n = Mate.len(p, cap); undoMove(p, u);
+      return n ? { result: 'ok', move: m, left: n } : { result: 'fail', why: 'slow', move: m };
+    } catch (e) { if (e === 'budget') return { result: 'unknown' }; throw e; }
+  }
+  function pzHint(b, cap) {
+    const p = makePos(Int8Array.from(b), 1, 'tuong');
+    Mate.nodes = 0; Mate.budget = 4e6;
+    try { const n = Mate.len(p, cap); return n ? { move: Mate.best(p, n), left: n } : { move: 0, left: 0 }; } catch { return { move: 0, left: 0 }; }
+  }
+
+  const XQ = { Mate, pzStep, pzHint, refillSecrets, K, A, E, H, R, C, P, HID, NAMES, LETTERS, HAN, STARTTYPE, rowOf, colOf,
     newPosition, makePos, clonePos, genMoves, legalMoves, inCheck, attacked, doMove, undoMove, evaluate,
     Searcher, think, LEVELS, newGame, play, judge, notation, publicState, fromPublic, posKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = XQ;

@@ -1694,3 +1694,12 @@ body.ot-immersive.ot-portrait .ot-rotate { display: grid; position: fixed; inset
 @keyframes otRot { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { .ot-c.tile.hint, .ot-bar i.low, .ot-rot-ic { animation: none; } .g2-tile { transition: none; } }
 @media (max-width: 720px) { #sdPlay, #g2Play { scroll-margin-top: 168px; } }
+.seg-tabs.three { width: 100%; max-width: 460px; margin-left: auto; margin-right: auto; }
+.seg-tabs.three button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 8px; }
+.xq-var-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px solid var(--accent-line); font-size: 13.5px; line-height: 1.5; }
+.pz-group summary h4 .pz-range { font-weight: 600; color: var(--muted); font-size: 12px; margin-left: 4px; }
+/* không zoom khi chạm nhanh 2 lần (điện thoại) */
+html { touch-action: manipulation; }
+.ot-board, .ot-c, #otPlay, .g2-board, .sd-board, .xq-board, .ca-board { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.ot-immersive #otPlay { touch-action: none; overscroll-behavior: none; }
+body.ot-immersive { overscroll-behavior: none; }

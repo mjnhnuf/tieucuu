@@ -288,7 +288,7 @@
     },
     {
       id: 'co-tuong', kind: 'xq', theme: 'xq', ready: true,
-      name: 'Cờ tướng · Cờ úp', short: 'Cờ tướng', tag: '1–2 người',
+      name: 'Cờ tướng · Cờ úp · Cờ thế', short: 'Cờ tướng', tag: '1–2 người',
       icon: `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="41" rx="12" fill="#b42328"/><rect x="2" y="2" width="44" height="40" rx="12" fill="#e5484d"/><rect x="8" y="5" width="32" height="7" rx="3.5" fill="#fff" opacity=".22"/><circle cx="24" cy="23" r="13" fill="#fbe7c3" stroke="#c9a46a" stroke-width="2"/><circle cx="24" cy="23" r="10" fill="none" stroke="#c62828" stroke-width="1.5"/><text x="24" y="29" text-anchor="middle" font-family="KaiTi,STKaiti,serif" font-weight="900" font-size="16" fill="#c62828">帥</text></svg>`,
     },
     {
@@ -2523,7 +2523,7 @@
     const sol = fullGrid(rnd), p = sol.slice();
     const order = [...Array(81).keys()];
     for (let k = 80; k > 0; k--) { const j = (rnd() * (k + 1)) | 0; [order[k], order[j]] = [order[j], order[k]]; }
-    const minClues = [0, 36, 28, 24, 22][target];
+    const minClues = [0, 30, 26, 23, 21][target];
     let clues = 81;
     for (const i of order) {
       if (clues <= minClues) break;
@@ -4089,63 +4089,53 @@
 
   /* ================= Cờ tướng: chơi với máy ================= */
   const XQ_LEVEL_NAME = { normal: 'Bình thường', hard: 'Khó', master: 'Cao thủ', grand: 'Đại kiện tướng' };
-  /* ================= Cờ thế: 500 thế "liên hoàn chiếu bí" (dữ liệu words/cothe.json) ================= */
-  const XqMate = {
-    legal(p) { const out = [], res = []; XQ.genMoves(p, p.side, out, false); for (const m of out) { const u = XQ.doMove(p, m); if (!XQ.inCheck(p, -p.side)) res.push(m); XQ.undoMove(p, u); } return res; },
-    memo: new Map(),
-    // bên Đỏ tới lượt: chiếu hết trong <= n nước, mọi nước đều chiếu?
-    att(p, n) {
-      const key = XQ.posKey(p) + ':' + n, c = this.memo.get(key); if (c !== undefined) return c;
-      let ok = false;
-      for (const m of this.legal(p)) { const u = XQ.doMove(p, m); if (XQ.inCheck(p, p.side) && this.def(p, n)) ok = true; XQ.undoMove(p, u); if (ok) break; }
-      this.memo.set(key, ok); return ok;
-    },
-    def(p, n) {
-      const ms = this.legal(p); if (!ms.length) return true;
-      if (n === 1) return false;
-      for (const m of ms) { const u = XQ.doMove(p, m); const ok = this.att(p, n - 1); XQ.undoMove(p, u); if (!ok) return false; }
-      return true;
-    },
-    winning(p, n) { for (const m of this.legal(p)) { const u = XQ.doMove(p, m); const ok = XQ.inCheck(p, p.side) && this.def(p, n); XQ.undoMove(p, u); if (ok) return { from: m >> 7, to: m & 127 }; } return null; },
-    // bên Đen chống cự: chọn nước khiến Đỏ phải đi lâu nhất mới chiếu hết
-    defend(p, n) {
-      let best = null, bestD = -1;
-      for (const m of this.legal(p)) {
-        const u = XQ.doMove(p, m); let d = n + 1;
-        for (let k = 1; k <= n; k++) if (this.att(p, k)) { d = k; break; }
-        XQ.undoMove(p, u);
-        if (d > bestD || (d === bestD && Math.random() < .5)) { bestD = d; best = { from: m >> 7, to: m & 127 }; }
-      }
-      return best;
+  /* ================= Cờ thế (dữ liệu words/cothe.json: [{n, p}], n = số nước của lời giải ngắn nhất) ================= */
+  // Bộ giải chạy trong worker (xq-ai.js) để bàn cờ không bị đứng khi máy tính các thế dài
+  const PzAI = {
+    worker: null, seq: 0, waits: new Map(),
+    ask(msg) {
+      return new Promise(resolve => {
+        const data = { id: ++this.seq, ...msg };
+        try {
+          if (!this.worker && XQ.workerUrl && location.protocol !== 'file:') {
+            this.worker = new Worker(XQ.workerUrl);
+            this.worker.onmessage = e => { const f = this.waits.get(e.data.id); if (f) { this.waits.delete(e.data.id); f(e.data.res || null); } };
+          }
+        } catch { this.worker = null; }
+        if (this.worker) { this.waits.set(data.id, resolve); this.worker.postMessage(data); }
+        else setTimeout(() => { if (data.reset) XQ.Mate.reset(); resolve(data.pz === 'hint' ? XQ.pzHint(data.b, data.cap) : XQ.pzStep(data.b, data.cap)); }, 20);
+      });
     },
   };
-  const PZ_GROUPS = [[1, 'Chiếu bí 1 nước', '🌱'], [2, 'Chiếu bí 2 nước', '🌿'], [3, 'Chiếu bí 3 nước', '🌳'], [4, 'Chiếu bí 4 nước', '🔥'], [5, 'Chiếu bí 5 nước', '👑']];
+  const PZ_TIERS = [['Nhập môn', '🌱'], ['Sơ cấp', '🌿'], ['Trung cấp', '🌳'], ['Cao cấp', '🔥'], ['Đại sư', '👑']];
+  const pzTier = (i, total) => Math.min(PZ_TIERS.length - 1, Math.floor(i / Math.ceil(total / PZ_TIERS.length)));
   const XqPz = {
-    data: null, active: false, s: null, token: 0,
+    data: null, active: false, s: null, token: 0, KEY: 'hp_pz2_done',
     async load() {
       if (this.data) return this.data;
       const r = await fetch('cothe.json'); this.data = await r.json(); return this.data;
     },
-    unlockedUpTo() { const d = this.solved_set(); let i = 0; while (i < (this.data ? this.data.length : 0) && d.has(i)) i++; return i; },  // thế đầu tiên chưa giải
+    unlockedUpTo() { const d = this.solved_set(); let i = 0; while (i < (this.data ? this.data.length : 0) && d.has(i)) i++; return i; },
     async list() {
       $('#pzGroups').innerHTML = '<p class="muted center">Đang tải cờ thế…</p>';
       try { await this.load(); } catch (e) { $('#pzGroups').innerHTML = '<p class="muted center">Chưa tải được cờ thế, thử lại sau nhé.</p>'; return; }
-      const done = this.solved_set(), open = this.unlockedUpTo();
-      $('#pzDone').textContent = done.size;
+      const done = this.solved_set(), open = this.unlockedUpTo(), total = this.data.length, per = Math.ceil(total / PZ_TIERS.length);
+      $('#pzDone').textContent = done.size; $('#pzTotal').textContent = `/${total} thế đã giải`;
       let html = '';
-      for (const [n, name, ic] of PZ_GROUPS) {
-        const idx = this.data.map((x, i) => x.n === n ? i : -1).filter(i => i >= 0);
-        const got = idx.filter(i => done.has(i)).length;
-        const cur = idx.includes(Math.min(open, this.data.length - 1));
-        html += `<details class="pz-group" ${cur ? 'open' : ''}><summary><h4>${ic} ${name} <small>${got}/${idx.length}</small>${got === idx.length ? ' <em>✓ xong</em>' : idx[0] > open ? ' <em>🔒</em>' : ''}</h4></summary><div class="pz-grid">` +
+      PZ_TIERS.forEach(([name, ic], t) => {
+        const idx = []; for (let i = t * per; i < Math.min(total, (t + 1) * per); i++) idx.push(i);
+        if (!idx.length) return;
+        const got = idx.filter(i => done.has(i)).length, cur = idx.includes(Math.min(open, total - 1));
+        const ns = idx.map(i => this.data[i].n), lo = Math.min(...ns), hi = Math.max(...ns);
+        html += `<details class="pz-group" ${cur ? 'open' : ''}><summary><h4>${ic} ${name} <span class="pz-range">thế ${idx[0] + 1}–${idx[idx.length - 1] + 1} · lời giải ${lo === hi ? lo : lo + '–' + hi} nước</span> <small>${got}/${idx.length}</small>${got === idx.length ? ' <em>✓ xong</em>' : idx[0] > open ? ' <em>🔒</em>' : ''}</h4></summary><div class="pz-grid">` +
           idx.map(i => `<button class="pz-cell ${done.has(i) ? 'done' : i <= open ? 'open' : 'locked'}" data-i="${i}" ${i > open && !done.has(i) ? 'aria-disabled="true"' : ''}>${i + 1}</button>`).join('') + '</div></details>';
-      }
+      });
       $('#pzGroups').innerHTML = html;
       $$('#pzGroups .pz-cell').forEach(b => b.onclick = () => {
         if (b.classList.contains('locked')) return toast('Giải các thế trước để mở thế này nhé 🔒');
         this.start(+b.dataset.i);
       });
-      $('#btnPzContinue').textContent = done.size >= this.data.length ? 'Đã giải hết 🎉' : `Giải tiếp thế ${open + 1}`;
+      $('#btnPzContinue').textContent = done.size >= total ? 'Đã giải hết 🎉' : `Giải tiếp thế ${open + 1}`;
     },
     decode(str) {
       const L = ' KAEHRCP', b = new Int8Array(90);
@@ -4156,26 +4146,26 @@
       const pos = XQ.makePos(Int8Array.from(b), 1, 'tuong');
       return { pos, variant: 'tuong', history: [], captured: { r: [], b: [] }, seen: new Map([[XQ.posKey(pos), 1]]), quiet: 0, result: null, keys: [XQ.posKey(pos)] };
     },
+    cap() { return Math.min(30, this.s.left + 5); },
     async start(i) {
       await this.load();
       if (i >= this.data.length) return this.list();
       const d = this.data[i];
       XqSolo.stop(); this.token++; this.active = true;
-      XqMate.memo = new Map();
-      this.s = { i, n: d.n, left: d.n, b: this.decode(d.p), g: null, busy: false, hints: 0, fails: 0 };
+      this.s = { i, n: d.n, left: d.n, b: this.decode(d.p), g: null, busy: false, hints: 0, fails: 0, moves: 0, fresh: true };
       this.s.g = this.fresh(this.s.b);
       XqView.flipped = false; XqView.clearSel(); XqView.hint = null; XqView.lastAnimKey = '';
       showView('xq'); $('#xqTabs').hidden = true; $('#xqPuzzles').hidden = true; $('#xqSetup').hidden = true; $('#xqPlay').hidden = false; $('#xqChat').hidden = true;
       $('#btnXqUndo').hidden = false; $('#btnXqUndo').textContent = '↺ Làm lại'; $('#btnXqHint').hidden = false;
       $('#btnXqDraw').hidden = true; $('#btnXqResign').hidden = true; $('#btnXqNew').hidden = false; $('#btnXqNew').textContent = '☰ Danh sách';
       $('#btnPzNext').hidden = true;
-      XqUI.msg(`Thế ${i + 1}: Đỏ đi trước, chiếu hết trong ${d.n} nước. Nước nào cũng phải chiếu!`, 'info');
+      XqUI.msg(`Thế ${i + 1}: Đỏ đi trước và thắng. Coi chừng, Đen cũng đang rình chiếu hết bạn!`, 'info');
       this.update();
     },
     bars() {
-      const s = this.s;
-      const me = { name: `${Auth.user.name} (Đỏ)`, avatar: avatarOf(Auth.user), side: 1, note: `Còn ${s.left} nước để chiếu hết` };
-      const bot = { name: `Cờ thế ${s.i + 1}`, avatar: '🧩', side: -1, note: PZ_GROUPS[s.n - 1][1] };
+      const s = this.s, t = PZ_TIERS[pzTier(s.i, this.data.length)];
+      const me = { name: `${Auth.user.name} (Đỏ)`, avatar: avatarOf(Auth.user), side: 1, note: s.moves ? `Đã đi ${s.moves} nước` : 'Đỏ đi trước, phải thắng' };
+      const bot = { name: `Cờ thế ${s.i + 1}`, avatar: '🧩', side: -1, note: `${t[1]} ${t[0]}` };
       XqUI.bars(s.g, bot, me);
     },
     update() {
@@ -4184,65 +4174,68 @@
       this.bars(); XqUI.moves(g);
       $('#btnXqUndo').disabled = s.busy; $('#btnXqHint').disabled = !my;
     },
-    move(from, to) {
-      const s = this.s, g = s.g; if (s.busy) return;
-      const p = g.pos, mv = (from << 7) | to;
-      // kiểm tra trước: nước này có chiếu và vẫn ép chiếu hết được trong số nước còn lại không
-      const u = XQ.doMove(p, mv);
-      const good = XQ.inCheck(p, p.side) && XqMate.def(p, s.left);
-      const gives = XQ.inCheck(p, p.side);
-      XQ.undoMove(p, u);
+    async move(from, to) {
+      const s = this.s, g = s.g; if (s.busy || g.pos.side !== 1) return;
       const rec = XQ.play(g, from, to);
       if (!rec) return XqUI.msg('Nước đi không hợp lệ', 'err');
-      if (!good) {
-        s.fails++; Sfx.bad();
-        XqUI.msg(gives ? 'Chiếu được nhưng đối phương thoát mất rồi. Thử nước khác nhé!' : 'Phải đi nước chiếu Tướng nha! Thử lại nào.', 'err');
-        this.update();
-        const tk = this.token;
-        setTimeout(() => { if (tk === this.token && this.s === s) this.retry(); }, 1100);
-        return;
-      }
-      XqUI.sound(rec, true);
-      s.left--;
-      if (g.result || !XqMate.legal(g.pos).length) return this.finishPz();
-      XqUI.msg(`Chuẩn! Còn ${s.left} nước.`, 'ok');
+      XqUI.sound(rec, true); s.moves++;
       s.busy = true; this.update();
-      const tk = this.token;
-      setTimeout(() => {
-        if (tk !== this.token || this.s !== s) return;
-        const r = XqMate.defend(g.pos, s.left);
-        s.busy = false;
-        if (r) { const rr = XQ.play(g, r.from, r.to); XqUI.sound(rr, false); }
-        this.update();
-      }, 550);
+      XqUI.msg('Máy đang tìm cách chống đỡ…', 'info');
+      const tk = this.token, reset = s.fresh; s.fresh = false;
+      const [res] = await Promise.all([PzAI.ask({ pz: 'step', b: Array.from(g.pos.b), cap: this.cap(), reset }), new Promise(r => setTimeout(r, 450))]);
+      if (tk !== this.token || this.s !== s) return;
+      s.busy = false;
+      if (!res || res.result === 'unknown') { XqUI.msg('Thế cờ phức tạp quá, máy chưa tính kịp. Thử lại nước khác nhé.', 'err'); this.update(); return; }
+      if (res.result === 'win' || g.result) return this.finishPz();
+      if (res.move) { const rr = XQ.play(g, res.move >> 7, res.move & 127); XqUI.sound(rr, false); }
+      if (res.result === 'ok') {
+        s.left = res.left;
+        XqUI.msg(rec.check ? 'Hay! Đen đã đỡ, tiếp tục ép đi.' : 'Nước êm mà vẫn giữ được thế thắng. Tiếp tục!', 'ok');
+        this.update(); return;
+      }
+      // hỏng thế: cho xem nước đáp trả rồi bày lại
+      s.fails++; Sfx.bad();
+      XqUI.msg(res.why === 'counter' ? `Chậm một nhịp! Đen phản đòn chiếu hết trong ${res.k} nước. Bày lại nhé.`
+        : res.why === 'escape' ? 'Đen thoát được rồi, nước đó chưa đủ ép. Bày lại thử cách khác nhé.'
+          : 'Nước này để mất thế thắng. Bày lại thử cách khác nhé.', 'err');
+      s.busy = true; this.update();
+      setTimeout(() => { if (tk === this.token && this.s === s) this.retry(); }, 2200);
     },
     retry() {
       const s = this.s; if (!s) return;
-      this.token++; s.g = this.fresh(s.b); s.left = s.n; s.busy = false;
+      this.token++; s.g = this.fresh(s.b); s.left = s.n; s.busy = false; s.moves = 0;
       XqView.clearSel(); XqView.hint = null; XqView.lastAnimKey = '';
+      XqUI.msg(`Bày lại thế ${s.i + 1}. Đỏ đi trước.`, 'info');
       this.update();
     },
-    hint() {
+    async hint() {
       const s = this.s; if (!s || s.busy || s.g.pos.side !== 1) return;
-      const mv = XqMate.winning(s.g.pos, s.left);
-      if (!mv) return XqUI.msg('Thế cờ đã lệch, bấm Làm lại nhé', 'info');
+      s.busy = true; this.update(); XqUI.msg('Đang tìm nước hay…', 'info');
+      const tk = this.token, reset = s.fresh; s.fresh = false;
+      const r = await PzAI.ask({ pz: 'hint', b: Array.from(s.g.pos.b), cap: this.cap(), reset });
+      if (tk !== this.token || this.s !== s) return;
+      s.busy = false;
+      if (!r || !r.move) { this.update(); return XqUI.msg('Thế cờ đã lệch, bấm Làm lại nhé', 'info'); }
       s.hints++;
+      const mv = { from: r.move >> 7, to: r.move & 127 };
       XqView.hint = mv; XqView.sel = mv.from;
       XqView.targets = XQ.legalMoves(s.g.pos).filter(m => m.from === mv.from).map(m => m.to);
-      XqUI.msg(`💡 Gợi ý: ${XQ.notation(s.g.pos, mv.from, mv.to)}`, 'info');
+      XqUI.msg(`💡 Gợi ý: ${XQ.notation(s.g.pos, mv.from, mv.to)} (còn ${r.left} nước chiếu hết)`, 'info');
       XqView.render(s.g, { mySide: 1, canMove: true, onMove: (f, t) => this.move(f, t) });
+      $('#btnXqUndo').disabled = false;
     },
     finishPz() {
       const s = this.s;
-      const done = this.solved_set(); done.add(s.i); store.set('hp_pz_done', [...done]);
+      const done = this.solved_set(); done.add(s.i); store.set(this.KEY, [...done]);
       Sfx.win(); this.update();
       $('#btnPzNext').hidden = s.i + 1 >= this.data.length; $('#btnXqUndo').disabled = false;
       const stars = s.hints ? '⭐' : s.fails ? '⭐⭐' : '⭐⭐⭐';
       XqUI.msg(`Chiếu bí! ${stars} Giải xong thế ${s.i + 1}.`, 'ok');
-      showResult({ art: '🧩', title: Fun.pick('win', 'Chiếu bí!'), text: `Giải xong thế ${s.i + 1} (${PZ_GROUPS[s.n - 1][1].toLowerCase()}) ${stars}${s.hints ? ' · dùng ' + s.hints + ' gợi ý' : s.fails ? '' : ' · không sai nước nào'}. Đã giải ${done.size}/${this.data.length} thế.`,
+      showResult({ art: '🧩', title: Fun.pick('win', 'Phá thế thành công!'),
+        text: `Giải xong thế ${s.i + 1} sau ${s.moves} nước (lời giải ngắn nhất ${s.n} nước) ${stars}${s.hints ? ' · dùng ' + s.hints + ' gợi ý' : s.fails ? '' : ' · không đi hỏng lần nào'}. Đã giải ${done.size}/${this.data.length} thế.`,
         again: s.i + 1 < this.data.length ? () => this.start(s.i + 1) : null, againLabel: 'Thế tiếp ▶', closeLabel: 'Xem lại bàn' });
     },
-    solved_set() { return new Set(store.get('hp_pz_done', [])); },
+    solved_set() { return new Set(store.get(this.KEY, [])); },
     leave() { this.active = false; this.token++; $('#xqTabs').hidden = false; },
   };
   /* ================= Cờ Caro ================= */
@@ -4552,6 +4545,8 @@
     // điện thoại: chơi toàn màn hình, nằm ngang
     immersive(on) {
       document.body.classList.toggle('ot-immersive', !!on);
+      const vp = document.querySelector('meta[name=viewport]');
+      if (vp) vp.setAttribute('content', on ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover' : 'width=device-width, initial-scale=1, viewport-fit=cover');
       if (on) this.orient();
       else {
         document.body.classList.remove('ot-portrait');
@@ -4693,12 +4688,14 @@
   const XqSolo = {
     s: null, token: 0,
     opt: { variant: store.get('hp_xq_v', 'tuong'), level: store.get('hp_xq_l', 'hard'), side: store.get('hp_xq_s', 1) },
-    tab: store.get('hp_xq_tab', 'bot'),
+    tab: (() => { const t = store.get('hp_xq_tab', 'bot'); return t === 'bot' && store.get('hp_xq_v', 'tuong') === 'up' ? 'up' : t; })(),
     ready() {
       this.stop(); XqPz.leave();
       showView('xq'); $('#xqPlay').hidden = true;
       $$('#xqTabs button').forEach(b => { b.classList.toggle('active', b.dataset.t === this.tab); b.onclick = () => { this.tab = b.dataset.t; store.set('hp_xq_tab', this.tab); this.ready(); }; });
-      $('#xqSetup').hidden = this.tab !== 'bot'; $('#xqPuzzles').hidden = this.tab !== 'pz';
+      if (this.tab !== 'pz') { this.opt.variant = this.tab === 'up' ? 'up' : 'tuong'; store.set('hp_xq_v', this.opt.variant); }
+      $('#xqVarNote').innerHTML = this.tab === 'up' ? '🎴 <b>Cờ úp</b>: trừ Tướng, mọi quân đều úp và xếp ngẫu nhiên. Quân úp đi nước đầu theo quân vốn đứng ở ô đó, đi xong mới lật ra quân thật.' : '♟️ <b>Cờ tướng</b> luật truyền thống, đấu với máy.';
+      $('#xqSetup').hidden = this.tab === 'pz'; $('#xqPuzzles').hidden = this.tab !== 'pz';
       if (this.tab === 'pz') XqPz.list();
       $('#btnXqUndo').textContent = '↶ Đi lại'; $('#btnXqNew').textContent = 'Ván mới'; $('#btnXqResign').hidden = false; $('#btnPzNext').hidden = true;
       const pick = (id, key, attr, cast = x => x) => {
@@ -7190,7 +7187,7 @@
       <li>Quân úp bị ăn sẽ lộ ra cho cả hai bên thấy.</li></ul>
       <h3>Chế độ chơi</h3><ul>
       <li><b>Chơi với máy:</b> 4 mức Bình thường, Khó, Cao thủ, Đại kiện tướng. Mức nào máy cũng nghĩ khoảng 1,3 giây; mức càng cao máy tính càng sâu và càng ít sai. Có đi lại, gợi ý, lật bàn. Máy không nhìn trộm quân úp.</li>
-      <li><b>Cờ thế:</b> 500 thế chiếu bí xếp từ dễ tới khó. Tìm đường chiếu hết Tướng đối phương trong số nước cho trước; đi đúng thì máy đáp trả, đi sai thì thử lại.</li>
+      <li><b>Cờ thế:</b> 200 thế cờ xếp từ dễ tới khó, chia 5 bậc Nhập môn → Đại sư. Bạn cầm Đỏ đi trước và phải thắng; không giới hạn số nước. Đen cũng đang dọa chiếu hết Đỏ nên phải ép liên tục, đi chậm một nhịp là bị phản đòn. Máy cầm Đen luôn chọn cách chống cự lâu nhất. Đi hỏng thì bày lại, có gợi ý.</li>
       <li><b>Ghép nhanh / Chơi với bạn bè:</b> phòng 2 người, mỗi nước có giới hạn thời gian (hết giờ là thua). Có xin hòa và đầu hàng.</li></ul>
       <p class="muted small">Ký hiệu biên bản: P2-5 (Pháo cột 2 bình sang cột 5), M8.7 (Mã cột 8 tiến), X1/2 (Xe cột 1 thoái 2 bước). Quân úp có dấu "?".</p>`;
     if (App.kind === 'quiz') return `<h3>Đố vui</h3>
@@ -7398,6 +7395,10 @@
     $('#btnOtRotQuit').onclick = () => { if (confirm('Thoát ván này?')) Onet.ready(); };
     $('#btnOtFull').onclick = () => Onet.goFull().then(ok => { if (!ok) $('#otRotTip').textContent = 'Máy này không tự xoay được. Bạn tắt Khóa xoay màn hình rồi xoay ngang điện thoại nhé.'; setTimeout(() => Onet.orient(), 300); });
     if (!document.documentElement.requestFullscreen) $('#btnOtFull').hidden = true;
+    // iPhone: chặn phóng to bằng 2 ngón / chạm 2 lần khi đang chơi toàn màn hình
+    ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => { if (document.body.classList.contains('ot-immersive')) e.preventDefault(); }, { passive: false }));
+    $('#otPlay').addEventListener('dblclick', e => e.preventDefault());
+    $('#otPlay').addEventListener('touchmove', e => { if (document.body.classList.contains('ot-immersive') && e.touches.length > 1) e.preventDefault(); }, { passive: false });
     const otResize = () => { if (Onet.s && !$('#otPlay').hidden) Onet.orient(); };
     window.addEventListener('resize', otResize); window.addEventListener('orientationchange', () => setTimeout(otResize, 250));
     document.addEventListener('fullscreenchange', () => setTimeout(otResize, 200));
