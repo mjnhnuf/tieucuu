@@ -1773,3 +1773,4 @@ body.ot-immersive .vdock { display: none; }
   .sheep-pill { padding: 3px 8px 3px 5px; font-size: 13px; }
 }
 body.has-vdock .stage { padding-bottom: 76px; }
+.vd-peer.wait .av { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #cbd5e1; animation: vdWait 1s ease-in-out infinite alternate; } @keyframes vdWait { to { opacity: .55; } }

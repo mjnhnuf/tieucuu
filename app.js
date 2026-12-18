@@ -6051,16 +6051,30 @@
   const Voice = {
     room: null, mic: false, spk: true, track: null, stream: null, peers: new Map(), mutedIds: new Set(), ctx: null, levels: new Map(), loopT: null,
     supported() { return ONLINE && typeof RTCPeerConnection !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); },
-    ice() { return CFG.iceServers || [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }]; },
+    stun: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }],
+    iceList: null,
+    ice() { return this.iceList || CFG.iceServers || this.stun; },
+    // Máy chủ TURN (chuyển tiếp khi 2 máy không nối thẳng được, hay gặp ở 4G): lấy từ CFG.turnApi (vd. Metered) nếu có
+    async loadIce() {
+      if (this.iceList || !CFG.turnApi) return;
+      try { const r = await fetch(CFG.turnApi); const list = await r.json(); if (Array.isArray(list) && list.length) this.iceList = [...this.stun, ...list]; } catch { /* dùng STUN */ }
+    },
+    // điện thoại (nhất là iPhone) chỉ cho phát tiếng sau khi người dùng chạm vào trang
+    unlock() {
+      if (!this.room) return;
+      this.audioCtx();
+      for (const p of this.peers.values()) if (p.audio && !p.audio.muted) p.audio.play().catch(() => {});
+    },
+    debug() { return [...this.peers.values()].map(p => ({ id: p.id, conn: p.pc.connectionState, ice: p.pc.iceConnectionState, sig: p.pc.signalingState, audio: !!p.audio, muted: p.audio && p.audio.muted, paused: p.audio && p.audio.paused })); },
     flags() { return { mic: this.mic, spk: this.spk }; },
     joined() { return this.mic || this.spk; },
     me() { return Auth.user && Auth.user.id; },
     attach(room) {
       if (!this.supported()) return;
       this.detach();
-      this.room = room; this.mic = false;
+      this.room = room; this.mic = false; this.warned = new Set();
       this.spk = store.get('hp_vspk', true) && !room.opts.quick;   // ghép nhanh với người lạ: tắt sẵn cả loa
-      this.ui(); this.loop();
+      this.loadIce(); this.ui(); this.loop();
     },
     detach() {
       for (const id of [...this.peers.keys()]) this.close(id);
@@ -6096,7 +6110,11 @@
     },
     isMuted(id) { return this.mutedIds.has(id) || Friends.isBlocked(id); },
     toggleMute(id) { if (this.mutedIds.has(id)) this.mutedIds.delete(id); else this.mutedIds.add(id); const p = this.peers.get(id); if (p) this.applyOut(p); this.ui(); },
-    applyOut(p) { if (p.audio) { p.audio.muted = !this.spk || this.isMuted(p.id); if (!p.audio.muted) p.audio.play().catch(() => {}); } },
+    applyOut(p) {
+      if (!p.audio) return;
+      p.audio.muted = !this.spk || this.isMuted(p.id);
+      if (!p.audio.muted) p.audio.play().catch(() => { if (!this.tapHint) { this.tapHint = true; toast('Chạm vào màn hình một cái để nghe voice nhé 🔊', 3500); } });
+    },
     applyTrack(p) {
       if (!p.sender) return;
       const t = this.mic && this.track && !Friends.isBlocked(p.id) ? this.track : null;
@@ -6123,7 +6141,16 @@
         p.audio.srcObject = st; this.applyOut(p); this.watch(id, st);
       };
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' && p.initiator && this.peers.get(id) === p) { this.close(id); setTimeout(() => this.sync(), 1500); }
+        const st = pc.connectionState;
+        if (st === 'connected') p.fails = 0;
+        if (st === 'failed' && this.peers.get(id) === p) {
+          const m = this.room && this.room.members.find(x => x.id === id);
+          if (!this.warned.has(id)) {
+            this.warned.add(id);
+            toast(`Chưa nối voice được với ${m ? m.name : 'một người'}: mạng (thường là 4G) chặn kết nối trực tiếp. Đang thử lại…`, 5000);
+          }
+          if (p.initiator) { this.close(id); setTimeout(() => this.sync(), 2500); }
+        }
         this.ui();
       };
       if (initiator) {
@@ -6209,8 +6236,8 @@
       const list = this.members();
       $('#vdPeers').innerHTML = list.map(m => {
         const me = m.id === this.me(), vo = me ? this.flags() : m.vo, p = this.peers.get(m.id);
-        const bad = !me && p && /failed|disconnected/.test(p.pc.connectionState);
-        return `<button class="vd-peer ${me ? 'me' : ''} ${this.isMuted(m.id) ? 'muted' : ''} ${bad ? 'bad' : ''}" data-vid="${esc(m.id)}" title="${esc(m.name)}${me ? ' (bạn)' : ''}${vo && !vo.mic ? ' · tắt mic' : ''}${this.isMuted(m.id) ? ' · đã tắt tiếng' : ''}">${avH(m, 'sm')}${vo && !vo.mic ? '<i class="vd-nomic">🔇</i>' : ''}</button>`;
+        const bad = !me && p && /failed|disconnected/.test(p.pc.connectionState), wait = !me && (!p || /new|connecting/.test(p.pc.connectionState)) && (this.mic || (vo && vo.mic));
+        return `<button class="vd-peer ${me ? 'me' : ''} ${this.isMuted(m.id) ? 'muted' : ''} ${bad ? 'bad' : ''} ${wait ? 'wait' : ''}" data-vid="${esc(m.id)}" title="${esc(m.name)}${me ? ' (bạn)' : ''}${vo && !vo.mic ? ' · tắt mic' : ''}${this.isMuted(m.id) ? ' · đã tắt tiếng' : ''}">${avH(m, 'sm')}${vo && !vo.mic ? '<i class="vd-nomic">🔇</i>' : ''}</button>`;
       }).join('');
       $$('#vdPeers [data-vid]').forEach(b => b.onclick = () => { const id = b.dataset.vid; if (id === this.me()) return; const m = r.members.find(x => x.id === id); if (m) PlayerCard.open(m); });
     },
@@ -7695,6 +7722,7 @@
       const id = t.dataset.card, p = Net.people.get(id); if (p) PlayerCard.open(p);
     }));
     $('#btnVMic').onclick = () => Voice.setMic(!Voice.mic);
+    document.addEventListener('pointerdown', () => Voice.unlock(), { capture: true });
     $('#btnVSpk').onclick = () => Voice.setSpk(!Voice.spk);
     $('#btnCloseChat').onclick = () => Net.closeChat();
     $$('#chatTabs button').forEach(b => b.onclick = () => {
