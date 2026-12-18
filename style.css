@@ -1822,3 +1822,137 @@ body.has-vdock .stage { padding-bottom: 76px; }
   .chat-head, .chat-head .av { width: 50px; height: 50px; } .chat-head .av { font-size: 26px; }
   .dm-win, .dm-win.left { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); height: min(62vh, 520px); border-radius: 22px; }
 }
+
+/* =================== Chat trong phòng: bong bóng lời nói từ ảnh đại diện =================== */
+.chat-bub { position: fixed; z-index: 61; max-width: min(260px, 70vw); padding: 7px 12px 8px; border-radius: 16px; background: #fff; color: #2a1630; border: 2px solid var(--accent);
+  box-shadow: 0 10px 24px -10px rgba(58, 18, 48, .55); font-size: 14px; line-height: 1.35; pointer-events: none; animation: bubIn .28s cubic-bezier(.3, 1.6, .5, 1); transition: opacity .3s, transform .3s; word-break: break-word; }
+.chat-bub b { display: block; font-size: 11px; color: var(--accent-d); margin-bottom: 1px; }
+.chat-bub span { display: block; font-weight: 600; }
+.chat-bub .fx-stk, .chat-bub img { max-height: 54px; }
+.chat-bub::after { content: ''; position: absolute; left: calc(var(--tail, 50%) - 8px); bottom: -9px; width: 14px; height: 14px; background: #fff; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg); }
+.chat-bub.below::after { bottom: auto; top: -9px; transform: rotate(225deg); }
+.chat-bub.floating { transform: translateX(-50%); }
+.chat-bub.floating::after { display: none; }
+.chat-bub.out { opacity: 0; transform: translateY(-6px) scale(.96); }
+.chat-bub.floating.out { transform: translate(-50%, -6px); }
+@keyframes bubIn { from { opacity: 0; transform: translateY(8px) scale(.6); } }
+.chat-bub.floating { animation: bubInF .28s ease; } @keyframes bubInF { from { opacity: 0; transform: translate(-50%, -8px); } }
+body.dark .chat-bub, body.dark .chat-bub::after { background: #2a1d33; color: #f3e9ff; }
+
+/* khung chat nổi trong phòng */
+.room-chat-pop { position: fixed; right: 14px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 46; width: 300px; height: min(380px, calc(100vh - 200px)); display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 44px -18px rgba(58, 18, 48, .5); overflow: hidden; animation: dmIn .2s ease; }
+.room-chat-pop header { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--line); background: var(--accent-soft); }
+.room-chat-pop header b { font-size: 14px; }
+.room-chat-pop .mini-chat-log { flex: 1; display: block; max-height: none; height: auto; margin: 0; border: 0; border-radius: 0; overflow-y: auto; }
+.room-chat-pop .mini-chat-log > * { margin-bottom: 4px; }
+.room-chat-pop .chat-input { padding: 6px; border-top: 1px solid var(--line); margin: 0; }
+.vd-chat { position: relative; } .vd-chat svg { width: 20px; height: 20px; }
+#btnRoomChat.on { background: linear-gradient(135deg, #ff8ab8, #ff4f8b); color: #fff; }
+.vd-chat .dot { position: absolute; top: 2px; right: 2px; width: 11px; height: 11px; border-radius: 50%; background: #ff3d6e; box-shadow: 0 0 0 2px var(--card); }
+@media (max-width: 760px) { .room-chat-pop { left: 8px; right: 8px; width: auto; bottom: calc(64px + env(safe-area-inset-bottom)); height: min(46vh, 360px); } }
+
+/* =================== Bố cục lúc đang chơi: gọn đầu trang, bàn vừa màn hình =================== */
+.panel:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) {
+  --playing: 1;
+}
+.panel:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) #modeTabs { display: none; }
+@media (min-width: 761px) {
+  .panel:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) { padding-top: 14px; padding-bottom: 16px; }
+  .panel:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) .panel-head { margin-bottom: 8px; }
+  /* bàn không cao quá màn hình */
+  body[data-game="xq"] .xq-board { width: min(calc(100% - 30px), 540px, calc((100dvh - 330px) / 1.16)); min-width: 300px; }
+  body[data-game="ludo"] .ld-board { width: min(100%, 600px, calc(100dvh - 330px)); min-width: 300px; }
+  .tp-board { width: min(100%, 680px, calc(100dvh - 310px)); min-width: 320px; }
+  .ca-board-wrap { max-width: min(620px, calc(100dvh - 250px)); }
+  .sd-board, .sd-tools, .sd-pad { max-width: min(480px, calc(100dvh - 400px)); }
+  .sd-board { min-width: 300px; }
+  .g2-board { width: min(100%, 460px, calc(100dvh - 300px)); }
+}
+/* màn hình rộng: bàn bên trái, thông tin + nút bên phải → thấy trọn bàn không cần cuộn */
+@media (min-width: 900px) {
+  #xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #gwPlay:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); column-gap: 18px; row-gap: 10px; align-items: start; grid-auto-rows: min-content;
+  }
+  #xqPlay > .xq-board-wrap, #ldPlay > .ld-board-wrap, #tpPlay > .tp-board-wrap, #caPlay > .ca-board-wrap, #gwPlay > .gw-board { grid-column: 1; grid-row: 1 / span 12; align-self: start; margin-top: 0; }
+  #xqPlay > :not(.xq-board-wrap), #ldPlay > :not(.ld-board-wrap), #tpPlay > :not(.tp-board-wrap), #caPlay > :not(.ca-board-wrap), #gwPlay > :not(.gw-board) { grid-column: 2; margin: 0; min-width: 0; }
+  /* cột phải: các nút xếp gọn */
+  #xqPlay > .xq-actions, #ldPlay > .xq-actions, #tpPlay > .xq-actions, #caPlay > .xq-actions, #gwPlay > .xq-actions, #tpPlay > .tp-actions, #ldPlay > .ld-controls { flex-wrap: wrap; justify-content: flex-start; }
+  body[data-game="xq"] .xq-board { width: min(calc(100% - 20px), 600px, calc((100dvh - 215px) / 1.18)); }
+  body[data-game="ludo"] .ld-board { width: min(100%, 640px, calc(100dvh - 200px)); }
+  .tp-board { width: min(100%, 720px, calc(100dvh - 200px)); }
+  .ca-board-wrap { width: 100%; max-width: min(640px, calc(100dvh - 200px)); margin: 0 auto; box-sizing: border-box; }
+  #gwPlay > .gw-board { max-width: calc((100dvh - 215px) * 1.5); width: 100%; justify-self: center; }
+  .ld-seats, .tp-seats { grid-template-columns: 1fr; }
+  .ld-seat.empty { display: none; }
+  .ld-seat.right { flex-direction: row; text-align: left; }
+  .gw-top { grid-template-columns: 1fr; }
+  .ca-top { grid-template-columns: 1fr; } .ca-side.right .ca-who { flex-direction: row; text-align: left; }
+  .xq-moves { max-height: 180px; overflow: auto; }
+}
+@media (min-width: 761px) { .pitch.is3d { height: clamp(190px, calc(100dvh - 600px), 330px); } }
+@media (min-width: 900px) {
+  #qPlay:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 18px; align-items: start; grid-auto-rows: min-content; }
+  #qPlay > .pitch { grid-column: 1; grid-row: 1 / span 8; margin: 0; }
+  #qPlay > .pitch.is3d { height: clamp(260px, calc(100dvh - 230px), 560px); }
+  #qPlay > :not(.pitch) { grid-column: 2; margin-top: 0; }
+  #qPlay .answers { grid-template-columns: 1fr; }
+}
+@media (min-width: 761px) and (max-width: 1180px) { .top-actions .tbtn > span { display: none; } .top-actions .tbtn { padding: 0 5px; } }
+/* điện thoại: lúc đang chơi ẩn dải chọn game để bàn chơi lên cao hơn */
+@media (max-width: 760px) {
+  .stage:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) .rail { display: none; }
+  .panel:has(#xqPlay:not([hidden]), #ldPlay:not([hidden]), #tpPlay:not([hidden]), #caPlay:not([hidden]), #g2Play:not([hidden]), #sdPlay:not([hidden]), #gwPlay:not([hidden]), #view-quiz:not([hidden]) #qPlay:not([hidden])) .panel-head { margin-bottom: 8px; }
+}
+
+/* =================== Cờ cá ngựa: bàn vẽ sẵn, khay xúc xắc, bệ tròn nhún nhảy =================== */
+body[data-game="ludo"] .ld-board { padding: 0; background: none; border-radius: 12px; box-shadow: 0 10px 0 #3e1f0a, 0 16px 28px rgba(0,0,0,.45); }
+body[data-game="ludo"] .ld-rot { border-radius: 12px; box-shadow: none; overflow: hidden; }
+.ld-bimg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+.ld-plats { position: absolute; inset: 0; pointer-events: none; }
+.ld-plat { position: absolute; width: 9.766%; height: 8.984%; transform: translate(-50%, 0); background: url(ld-plat.webp) 0 0 / 1600% 100% no-repeat; opacity: 0; }
+.ld-plat.lift { opacity: 1; animation: platLift .62s ease-in-out infinite alternate; filter: drop-shadow(0 0 6px #fff3a0) drop-shadow(0 0 14px #ffc93c); }
+.ld-plat.lift:nth-child(4n+2) { animation-delay: .12s; } .ld-plat.lift:nth-child(4n+3) { animation-delay: .24s; } .ld-plat.lift:nth-child(4n) { animation-delay: .36s; }
+.ld-plat.lift::after { content: ''; position: absolute; left: 8%; right: 8%; top: 6%; bottom: 14%; border-radius: 50%; border: 3px solid rgba(255, 236, 150, .9); animation: platRing .9s ease-out infinite; }
+@keyframes platLift { from { transform: translate(-50%, 0) scale(1); } to { transform: translate(-50%, -12%) scale(1.06); } }
+@keyframes platRing { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+/* ngựa: đế tròn đứng gọn giữa ô */
+body[data-game="ludo"] .ld-pc { width: 5.4%; height: 12.2%; transform: translate(-50%, -90%); }
+body[data-game="ludo"] .ld-pc .sh { bottom: -2%; width: 105%; height: 15%; }
+.ld-pc.ready img { animation: readyHop .62s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 9px #ffd34d); }
+@keyframes readyHop { to { transform: translateY(-16%); } }
+body[data-game="ludo"] .ld-target { width: 5.6%; height: 5.6%; border-radius: 22%; }
+/* khay gỗ + xúc xắc */
+.ld-tray { position: relative; width: min(300px, 100%); aspect-ratio: 1200 / 480; flex: none; overflow: visible; isolation: isolate; }
+.ld-tray .dfx.go { clip-path: inset(-40% -5% 0 -5%); }
+.ld-tray .tray { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(0,0,0,.35)); }
+.ld-tray .dfx { position: absolute; left: 50%; top: 40%; width: 92%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; mix-blend-mode: normal; }
+.ld-tray .dfx.go { animation: dfxGo .62s ease-out; }
+@keyframes dfxGo { 0% { opacity: 0; transform: translate(-50%, -75%) scale(.5) rotate(-20deg); } 35% { opacity: .95; } 100% { opacity: 0; transform: translate(-50%, -45%) scale(1.05) rotate(10deg); } }
+body[data-game="ludo"] .ld-die { position: absolute; left: 50%; top: 14%; width: 28%; height: auto; aspect-ratio: 1; margin-left: -14%; perspective: none; z-index: 2; }
+body[data-game="ludo"] .ld-tray:has(#ldDice2:not([hidden])) #ldDice { margin-left: -31%; }
+body[data-game="ludo"] .ld-tray:has(#ldDice2:not([hidden])) #ldDice2 { margin-left: 2%; }
+.ld-die .dimg { position: absolute; inset: 0; background: url(ld-dice.webp) 100% 0 / 600% 100% no-repeat; filter: drop-shadow(0 3px 2px rgba(0,0,0,.35)); }
+.ld-die .dsh { position: absolute; left: 14%; right: 14%; bottom: -4%; height: 16%; border-radius: 50%; background: radial-gradient(rgba(40,15,0,.55), rgba(40,15,0,0) 70%); }
+.ld-die.idle .dimg { animation: dieIdle 2.6s ease-in-out infinite; }
+@keyframes dieIdle { 50% { transform: translateY(-5%) rotate(-3deg); } }
+.ld-die.six .dimg { filter: drop-shadow(0 0 4px #fff7c2) drop-shadow(0 0 10px #ffc93c) drop-shadow(0 3px 2px rgba(0,0,0,.35)); }
+.ld-die.used { opacity: .45; filter: grayscale(.6); }
+.ld-spark { position: absolute; left: 50%; top: 66%; width: 0; height: 0; pointer-events: none; }
+.ld-spark.go::before, .ld-spark.go::after { content: ''; position: absolute; left: -60px; top: -30px; width: 120px; height: 60px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,240,170,.95), rgba(255,180,40,.6) 45%, rgba(255,140,0,0)); animation: sparkGo .5s ease-out forwards; }
+.ld-spark.go::after { background: repeating-conic-gradient(from 0deg, rgba(255,214,90,.95) 0 4deg, transparent 4deg 22deg); border-radius: 50%; animation-duration: .45s; }
+@keyframes sparkGo { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+body[data-game="ludo"] .ld-controls { gap: 10px; flex-wrap: wrap; }
+@media (max-width: 480px) { .ld-tray { width: min(240px, 62%); } }
+/* pháo hoa */
+.fireworks { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 70; pointer-events: none; }
+/* cú đá: vòng chấn động + bụi khi rơi về chuồng */
+.ld-kick .ring { position: absolute; left: 50%; top: 0; width: 160%; aspect-ratio: 1; border-radius: 50%; border: 4px solid #fff3a0; transform: translate(-50%, -50%) scale(.2); animation: kickRing .55s ease-out forwards; pointer-events: none; }
+.ld-kick .ring.r2 { border-color: #ff7a45; animation-delay: .1s; opacity: 0; }
+@keyframes kickRing { from { transform: translate(-50%, -50%) scale(.2); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.6); opacity: 0; } }
+.ld-dust { position: absolute; width: 0; height: 0; z-index: 95; pointer-events: none; }
+.ld-dust i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(rgba(230,205,160,.95), rgba(200,170,120,0) 70%); animation: dust .8s ease-out forwards; }
+.ld-dust i:nth-child(1) { --dx: -34px; --dy: -8px; } .ld-dust i:nth-child(2) { --dx: 34px; --dy: -8px; } .ld-dust i:nth-child(3) { --dx: -22px; --dy: -24px; } .ld-dust i:nth-child(4) { --dx: 22px; --dy: -24px; }
+.ld-dust i:nth-child(5) { --dx: -44px; --dy: 4px; } .ld-dust i:nth-child(6) { --dx: 44px; --dy: 4px; } .ld-dust i:nth-child(7) { --dx: 0; --dy: -30px; } .ld-dust i:nth-child(8) { --dx: 0; --dy: 8px; }
+@keyframes dust { to { transform: translate(var(--dx), var(--dy)) scale(2.4); opacity: 0; } }

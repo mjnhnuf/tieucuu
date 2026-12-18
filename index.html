@@ -498,11 +498,16 @@
         </div>
         <div id="ldPlay" hidden>
           <div class="ld-seats" id="ldSeatsTop"></div>
-          <div class="ld-board-wrap"><div class="ld-board" id="ldBoard"><div class="ld-rot" id="ldRot"><div class="ld-svg" id="ldSvg"></div><div class="ld-pieces" id="ldPieces"></div></div></div></div>
+          <div class="ld-board-wrap"><div class="ld-board" id="ldBoard"><div class="ld-rot" id="ldRot"><img class="ld-bimg" src="ld-board.webp" alt="Bàn cờ cá ngựa" draggable="false"><div class="ld-plats" id="ldPlats"></div><div class="ld-svg" id="ldSvg"></div><div class="ld-pieces" id="ldPieces"></div></div></div></div>
           <div class="ld-seats" id="ldSeatsBottom"></div>
           <div class="ld-controls">
-            <div class="dice" id="ldDice" aria-label="Xúc xắc"><div class="cube" id="ldCube"></div></div>
-            <div class="dice" id="ldDice2" aria-label="Xúc xắc thứ hai" hidden><div class="cube" id="ldCube2"></div></div>
+            <div class="ld-tray" id="ldTray" aria-label="Khay xúc xắc">
+              <img class="tray" src="ld-tray.webp" alt="" draggable="false">
+              <img class="dfx" id="ldDfx" src="ld-dfx.webp" alt="" draggable="false">
+              <div class="dice ld-die" id="ldDice" aria-label="Xúc xắc"><i class="dsh"></i><i class="dimg" id="ldCube"></i></div>
+              <div class="dice ld-die" id="ldDice2" aria-label="Xúc xắc thứ hai" hidden><i class="dsh"></i><i class="dimg" id="ldCube2"></i></div>
+              <div class="ld-spark" id="ldSpark"></div>
+            </div>
             <button class="btn btn-accent btn-lg" id="btnLdRoll">🎲 Đổ xúc xắc</button>
           </div>
           <p class="play-msg" id="ldMsg" role="status" aria-live="polite"></p>
@@ -685,6 +690,7 @@
   <!-- Voice chat trong phòng -->
   <div class="vdock" id="vdock" hidden>
     <div class="vd-peers" id="vdPeers" aria-label="Người trong voice"></div>
+    <button class="vd-btn vd-chat" id="btnRoomChat" title="Chat trong phòng"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="currentColor"/></svg><i class="dot" id="roomChatDot" hidden></i></button>
     <button class="vd-btn" id="btnVMic" aria-pressed="false" title="Bật/tắt micro">
       <svg viewBox="0 0 24 24" class="on"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
       <svg viewBox="0 0 24 24" class="off"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
@@ -694,6 +700,12 @@
       <svg viewBox="0 0 24 24" class="off"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
   </div>
+  <!-- Chat trong phòng (mở từ nút 💬 cạnh voice) -->
+  <section class="room-chat-pop" id="roomChatPop" hidden aria-label="Chat trong phòng">
+    <header><b>Chat trong phòng</b><button class="dm-hbtn" id="btnRoomChatClose" title="Thu nhỏ">–</button></header>
+    <div class="mini-chat-log" id="popChatLog"></div>
+    <form class="chat-input" data-roomchat><button type="button" class="stk-btn" data-sticker title="Gửi sticker">😀</button><input maxlength="200" placeholder="Chọc ghẹo cả phòng..." /><button class="btn btn-send sm">Gửi</button></form>
+  </section>
   <!-- Tin nhắn riêng: bong bóng chat -->
   <div class="chat-heads right" id="chatHeads"></div>
   <div class="dm-trash" id="dmTrash" hidden>✕</div>
@@ -708,6 +720,7 @@
     <p class="dm-note">🔒 Chỉ hai bạn đọc được. Đừng gửi mật khẩu hay số tài khoản ngân hàng.</p>
     <form class="dm-input" id="dmForm"><button type="button" class="stk-btn" id="btnDmStk" title="Gửi sticker">😀</button><input id="dmText" maxlength="500" placeholder="Nhắn tin…" autocomplete="off" /><button class="btn btn-send sm">Gửi</button></form>
   </section>
+  <canvas class="fireworks" id="fireworks" hidden></canvas>
   <!-- Lời mời vào phòng -->
   <div class="invite-pop" id="invitePop" hidden></div>
 
